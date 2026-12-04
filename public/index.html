@@ -113,7 +113,23 @@
     @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
     @keyframes twinkle { 0%, 100% { opacity: 0.8; } 50% { opacity: 0.3; } }
     @media (max-width: 1100px) { .deco { display: none; } }
+
+    /* PHONE UI: a little smaller so more fits on screen */
+    @media (pointer: coarse) {
+      body { padding: 16px 10px 30px; }
+      h1 { font-size: clamp(17px, 4.6vw, 26px); text-shadow: 3px 3px 0 #b8860b; }
+      .sub { font-size: 9px; margin-bottom: 14px; }
+      .cards { gap: 12px; margin-top: 12px; }
+      .card { padding: 14px; border-width: 3px; box-shadow: 4px 4px 0 #0c0c1e; }
+      .card h3 { font-size: 11px; margin-bottom: 10px; }
+      .card p { font-size: 8px; margin-bottom: 10px; }
+      input { padding: 11px; font-size: 12px; margin-bottom: 10px; border-width: 3px; }
+      .btn { padding: 12px 10px; font-size: 12px; }
+      #room { font-size: 15px; margin: 16px 0 10px; }
+      .row { padding: 7px 10px; font-size: 9px; gap: 8px; margin: 10px auto; }
+    }
   </style>
+  <script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>
 </head>
 <body>
 
@@ -464,12 +480,16 @@
     // Someone reached the goal: the level is done for everyone
     socket.on("teamDone", d => {
       frame.contentWindow.postMessage({ t: "teamDone", by: d.by }, location.origin);
-      // In a team round, only "MENU" makes sense on the finish screen
-      setTimeout(() => {
-        try {
-          frame.contentDocument.querySelectorAll("#ov button[data-i]").forEach(b => b.remove());
-        } catch (e) {}
-      }, 600);
+      // The host keeps NEXT / RETRY so they choose what happens on the finish
+      // screen. Everyone else waits instead of being pulled into another level.
+      const hostHere = document.getElementById("startBtn").style.display !== "none";
+      if (!hostHere) {
+        setTimeout(() => {
+          try {
+            frame.contentDocument.querySelectorAll("#ov button[data-i]").forEach(b => b.remove());
+          } catch (e) {}
+        }, 600);
+      }
     });
 
     // Messages coming from the game
@@ -483,6 +503,12 @@
         } else {
           socket.volatile.emit("pos", m.o);
         }
+      }
+
+      if (m.t === "pickLevel") {
+        socket.emit("nextLevel", { level: m.i }, r => {
+          if (!r || !r.success) alert((r && r.error) || "Could not start the next level");
+        });
       }
 
       if (m.t === "exit") {

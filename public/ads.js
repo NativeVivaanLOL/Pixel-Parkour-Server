@@ -2,7 +2,8 @@
 // Does NOTHING until the Poki SDK is on the page. Rewarded ads stay OFF until you flip the switch below.
 window.PPAds = (function () {
   // Set REWARDED_ENABLED to true ONLY after the Poki SDK <script> is added to index.html (see POKI-CHECKLIST.md).
-  const CONFIG = { REWARDED_ENABLED: false };
+  const CONFIG = { REWARDED_ENABLED: true }; // rewarded ads enabled
+  const AD_GEMS = 25;
   const sdk = () => window.PokiSDK;
   let playing = false;
   let busy = false;
@@ -52,15 +53,39 @@ window.PPAds = (function () {
     return ok;
   }
 
+  // The in-game shop asks for a rewarded ad. Pay +25 gems only when a real Poki ad completes.
+  async function rewardGame() {
+    const f = document.getElementById("gameFrame");
+    let ok = false;
+    try { ok = await rewardedBreak(); } catch (e) { ok = false; }
+    if (f && f.contentWindow) {
+      f.contentWindow.postMessage({
+        t: "rewardedResult",
+        ok: !!ok,
+        gems: AD_GEMS,
+        reason: ok ? "ok" : (rewardedAvailable() ? "no-fill" : "unavailable")
+      }, location.origin);
+    }
+  }
+
   // The game window reports when gameplay starts/stops and when a level ends
   window.addEventListener("message", (e) => {
     const f = document.getElementById("gameFrame");
     if (!f || e.source !== f.contentWindow) return;
     const m = e.data || {};
     if (m.t === "gp") gameplay(!!m.on);
-    if (m.t === "ad") commercialBreak();
+    if (m.t === "rewarded") rewardGame();
     if (m.t === "exit") gameplay(false);
   });
+
+  // Outside poki.com (local dev / Codespaces) real ad networks usually do not fill.
+  // Poki's debug mode serves the SDK's own Poki test ad, so the exact same
+  // rewardedBreak() -> reward flow can be tested before shipping.
+  const DEV_HOST = !/(^|\.)poki\.com$/i.test(location.hostname);
+  try {
+    const s = sdk();
+    if (s && DEV_HOST && typeof s.setDebug === "function") s.setDebug(true);
+  } catch (e) {}
 
   // If the SDK is there, start it
   try {

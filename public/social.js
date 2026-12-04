@@ -56,7 +56,7 @@
      </div>`);
   document.body.insertAdjacentHTML("beforeend",
     `<div id="invBox"></div><div id="tBanner"></div>
-     <div id="tBoard"><h2 id="tTitle"></h2><table id="tTable"></table><div id="tNote"></div>
+     <div id="tBoard"><h2 id="tTitle"></h2><table id="tTable"></table><div id="tNote"></div><button class="sm" id="tNext" style="display:none;font-size:12px;padding:14px;margin-right:8px">NEXT ROUND</button>
        <button class="sm" id="tClose" style="display:none;font-size:12px;padding:14px">BACK TO LOBBY</button></div>`);
 
   let view = { me: null, friends: [], incoming: [], outgoing: [] };
@@ -178,7 +178,8 @@
 
   // ---------- tournaments ----------
   const banner = $("tBanner"), board = $("tBoard");
-  let bannerTimer = 0, countTimer = 0;
+  let bannerTimer = 0, countTimer = 0, isHost = false;
+  socket.on("lobbyUpdate", d => { isHost = !!d && d.host === socket.id; });
   function flash(text, ms) {
     banner.textContent = text;
     banner.style.display = "block";
@@ -202,12 +203,13 @@
     const champ = final && d.standings && d.standings[0];
     $("tNote").textContent = final ? (champ ? "CHAMPION: " + String(champ.name).slice(0, 15) + "!" : "") : "";
     $("tClose").style.display = final ? "inline-block" : "none";
+    $("tNext").style.display = !final && isHost ? "inline-block" : "none";
     board.style.display = "block";
     clearInterval(countTimer);
     if (!final) {
-      let n = 8;
-      $("tNote").textContent = "NEXT ROUND IN " + n;
-      countTimer = setInterval(() => { n--; if (n <= 0) clearInterval(countTimer); else $("tNote").textContent = "NEXT ROUND IN " + n; }, 1000);
+      $("tNote").textContent = isHost
+        ? "YOU ARE THE HOST - PRESS NEXT ROUND WHEN READY"
+        : "WAITING FOR THE HOST TO START THE NEXT ROUND";
     }
   }
   function hideBoard() { board.style.display = "none"; clearInterval(countTimer); }
@@ -222,6 +224,11 @@
   });
   socket.on("gameStart", hideBoard);
   $("tClose").onclick = closeGame;
+  $("tNext").onclick = () => {
+    socket.emit("nextRound", r => {
+      if (!r || !r.success) alert((r && r.error) || "Could not start the next round");
+    });
+  };
 
   // Tell the server when you leave the game screen, so the room can go back to the lobby
   window.addEventListener("message", e => {

@@ -11,6 +11,14 @@
     #chatIn { pointer-events: auto; width: 100%; margin: 6px 0 0; padding: 8px; font-size: 10px;
       text-align: left; background: #11112a; color: #fff; border: 3px solid #5b5bd6; }
     #chatIn:focus { border-color: #ffd23f; }
+    @media (pointer:coarse) {
+      #chat { left: 8px; bottom: 8px; width: min(230px, 64vw); font-size: 8px; line-height: 1.6; }
+      .cmsg { padding: 3px 6px; border-left-width: 2px; }
+      #chatIn { margin-top: 4px; padding: 6px; font-size: 8px; border-width: 2px; }
+    }
+    @media (pointer:coarse) and (orientation:landscape) {
+      #chat { bottom: calc(72px + env(safe-area-inset-bottom)); }
+    }
   `;
   document.head.appendChild(style);
 
