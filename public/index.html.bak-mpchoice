@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pixel Parkour Online</title>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 30px 16px 60px;
+      background: #17172b;
+      color: #fff;
+      text-align: center;
+      font-family: 'Press Start 2P', 'Courier New', monospace;
+    }
+
+    main { position: relative; z-index: 1; max-width: 760px; margin: 0 auto; }
+
+    h1 {
+      font-size: clamp(22px, 4vw, 34px);
+      line-height: 1.4;
+      margin: 10px 0;
+      color: #ffd23f;
+      text-shadow: 4px 4px 0 #b8860b;
+    }
+    .sub { font-size: 12px; color: #9a9ab0; margin: 0 0 26px; }
+
+    canvas { image-rendering: pixelated; vertical-align: middle; }
+
+    /* Big pretty boxes */
+    .cards { display: flex; gap: 24px; flex-wrap: wrap; margin-top: 24px; }
+    .card {
+      flex: 1 1 280px;
+      background: #262650;
+      border: 4px solid #5b5bd6;
+      box-shadow: 8px 8px 0 #0c0c1e;
+      padding: 22px;
+    }
+    .card h3 { margin: 0 0 16px; font-size: 14px; color: #ffd23f; }
+    .card p { margin: 0 0 16px; font-size: 10px; line-height: 1.8; color: #b9b9d6; }
+
+    input {
+      width: 100%;
+      margin-bottom: 16px;
+      padding: 16px;
+      font-family: inherit;
+      font-size: 16px;
+      text-align: center;
+      color: #fff;
+      background: #11112a;
+      border: 4px solid #3a3a8a;
+      outline: none;
+    }
+    input:focus { border-color: #ffd23f; }
+
+    .btn {
+      width: 100%;
+      padding: 18px 14px;
+      border: 0;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 16px;
+      color: #1a1630;
+      box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+    }
+    .btn:active { transform: translateY(6px); box-shadow: none; }
+    .yellow { background: #ffd23f; }
+    .green { background: #3dff7a; }
+    .pink { background: #ff5fa2; max-width: 360px; margin-top: 8px; }
+
+    #room { font-size: 20px; color: #ffd23f; margin: 30px 0 14px; }
+
+    /* Player list */
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      width: min(560px, 100%);
+      margin: 14px auto;
+      padding: 10px 16px;
+      background: #23234a;
+      border: 3px solid #3a3a8a;
+      font-size: 12px;
+    }
+    .ready { color: #3dff7a; }
+    .wait { color: #9a9ab0; }
+
+    /* Cute decorations */
+    .deco {
+      position: fixed;
+      top: 10%;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 46px;
+    }
+    #decoL { left: 3%; }
+    #decoR { right: 3%; }
+    .person { animation: bob 1s steps(2) infinite; }
+    .float {
+      position: fixed;
+      z-index: 0;
+      opacity: 0.75;
+      pointer-events: none;
+      animation: twinkle 3s steps(3) infinite;
+    }
+    @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    @keyframes twinkle { 0%, 100% { opacity: 0.8; } 50% { opacity: 0.3; } }
+    @media (max-width: 1100px) { .deco { display: none; } }
+  </style>
+  <script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>
+</head>
+<body>
+
+  <div id="decoL" class="deco"></div>
+  <div id="decoR" class="deco"></div>
+
+  <main>
+    <h1><span id="logo"></span> PIXEL PARKOUR</h1>
+    <p class="sub">MULTIPLAYER LOBBY</p>
+
+    <div class="card">
+      <h3>PICK A NAME</h3>
+      <input id="name" placeholder="YOUR NAME" maxlength="15">
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <h3>CREATE A ROOM</h3>
+        <p>Start a new room and share the code with your friends.</p>
+        <button class="btn yellow" onclick="createRoom()">CREATE ROOM</button>
+      </div>
+
+      <div class="card">
+        <h3>JOIN A ROOM</h3>
+        <input id="code" placeholder="PK4821" maxlength="6">
+        <button class="btn green" onclick="joinRoom()">JOIN ROOM</button>
+      </div>
+    </div>
+
+    <h2 id="room"></h2>
+    <button class="btn pink" onclick="toggleReady()">READY / NOT READY</button>
+    <br>
+    <button class="btn yellow" id="startBtn" style="max-width:360px;margin-top:14px;display:none" onclick="startTeam()">START TEAM ROUND</button>
+    <div id="players"></div>
+  </main>
+
+  <iframe id="gameFrame" style="display:none;position:fixed;inset:0;width:100%;height:100%;border:0;z-index:50;background:#17172b"></iframe>
+
+  <script src="/socket.io/socket.io.js"></script>
+
+  <script>
+    const socket = io();
+
+    // ---------- Pixel pictures (drawn by code, no image files needed) ----------
+    // Each letter is one colored square. A dot means "empty".
+
+    const ICON_CROWN = [
+      "y...y...y",
+      "yy.yyy.yy",
+      "yyyyyyyyy",
+      "yoyoyoyoy",
+      "yyyyyyyyy"
+    ];
+
+    const ICON_CHECK = [
+      "........g",
+      ".......gg",
+      "g.....gg.",
+      "gg...gg..",
+      ".gg.gg...",
+      "..ggg....",
+      "...g....."
+    ];
+
+    const ICON_WAIT = [
+      "aaaaaaa",
+      "a.....a",
+      ".a...a.",
+      "..a.a..",
+      "...a...",
+      "..a.a..",
+      ".a.s.a.",
+      "a.sss.a",
+      "aaaaaaa"
+    ];
+
+    const ICON_HEART = [
+      ".rr.rr.",
+      "rrrrrrr",
+      "rrrrrrr",
+      ".rrrrr.",
+      "..rrr..",
+      "...r..."
+    ];
+
+    const ICON_STAR = [
+      "...y...",
+      "...y...",
+      "yyyyyyy",
+      ".yyyyy.",
+      "..yyy..",
+      ".yy.yy.",
+      "yy...yy"
+    ];
+
+    const ICON_GEM = [
+      "..ccc..",
+      ".cwccc.",
+      "ccccccc",
+      ".ccccc.",
+      "..ccc..",
+      "...c..."
+    ];
+
+    const ICON_BOW = [
+      "pp.....pp",
+      "ppp...ppp",
+      "pppqqqppp",
+      "ppp...ppp",
+      "pp.....pp"
+    ];
+
+    const ICON_SHADES = [
+      "kkkkkkkkkkk",
+      "kwkkk.kwkkk",
+      "kkkkk.kkkkk",
+      ".kkk...kkk."
+    ];
+
+    const ICON_CLOUD = [
+      "...www.....",
+      ".wwwwwww...",
+      "wwwwwwwwww.",
+      ".wwwwwwwww."
+    ];
+
+    // Floating background pictures: [drawing, colors]
+    const DECOS = [
+      [ICON_HEART, { r: "#ff5fa2" }],
+      [ICON_STAR, { y: "#ffd23f" }],
+      [ICON_GEM, { c: "#38e1ff", w: "#ffffff" }],
+      [ICON_BOW, { p: "#ff5fa2", q: "#d63384" }],
+      [ICON_SHADES, { k: "#8a7dff", w: "#ffffff" }],
+      [ICON_CROWN, { y: "#ffd23f", o: "#ff9a1f" }],
+      [ICON_CLOUD, { w: "#3a3a7a" }]
+    ];
+
+    // The little person. h=hair s=skin k=eyes b=hoodie d=pants
+    const SPRITE = [
+      "..hhhh..",
+      ".hhhhhh.",
+      ".ssssss.",
+      ".sksssk.",
+      ".ssssss.",
+      "..bbbb..",
+      ".bbbbbb.",
+      "sbbbbbbs",
+      "sbbbbbbs",
+      ".dd..dd.",
+      ".dd..dd.",
+      ".kk..kk."
+    ];
+
+    const HOODIES = ["#2f6bff", "#ff5fa2", "#a855f7", "#3dff7a", "#ff3d3d", "#17c3b2", "#ffd23f", "#ff8a3d"];
+    const HAIRS = ["#4a2c1a", "#111111", "#d2691e", "#ffd23f"];
+    const ACCESSORIES = [null, "bow", "crown", "shades"];
+
+    // Turns the letters above into a real picture
+    function drawPixels(rows, colors, scale) {
+      const c = document.createElement("canvas");
+      c.width = rows[0].length * scale;
+      c.height = rows.length * scale;
+      const g = c.getContext("2d");
+      rows.forEach((row, y) => {
+        [...row].forEach((ch, x) => {
+          if (colors[ch]) {
+            g.fillStyle = colors[ch];
+            g.fillRect(x * scale, y * scale, scale, scale);
+          }
+        });
+      });
+      return c;
+    }
+
+    function hashOf(text) {
+      let h = 0;
+      for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      return h;
+    }
+
+    // Draws a person. Their look comes from their id. You can also force an accessory.
+    function spriteFor(id, scale, accessory) {
+      const h = hashOf(id);
+      const acc = accessory === undefined ? ACCESSORIES[(h >>> 5) % 4] : accessory;
+
+      let rows = SPRITE.slice();
+      if (acc === "bow") rows[0] = "..hhpqp.";
+      if (acc === "shades") rows[3] = ".kwkkwk.";
+      if (acc === "crown") rows = ["..y.y.y.", "..yyyyy.", ...rows];
+
+      return drawPixels(rows, {
+        h: HAIRS[h % 4],
+        s: "#ffd9b3",
+        k: "#111111",
+        b: HOODIES[(h >>> 2) % 8],
+        d: "#2b2b55",
+        y: "#ffd23f",
+        p: "#ff5fa2",
+        q: "#d63384",
+        w: "#aeeaff"
+      }, scale);
+    }
+
+    // ---------- Lobby ----------
+    let isReady = false;
+
+    function toggleReady() {
+      isReady = !isReady;
+      socket.emit("setReady", isReady);
+    }
+
+    function createRoom() {
+      socket.emit("createRoom", {
+        username: document.getElementById("name").value
+      }, result => {
+        if (result.success) {
+          document.getElementById("room").textContent =
+            "Room code: " + result.code;
+          updatePlayers(result.players, socket.id);
+        } else alert(result.error);
+      });
+    }
+
+    function joinRoom() {
+      socket.emit("joinRoom", {
+        username: document.getElementById("name").value,
+        code: document.getElementById("code").value.toUpperCase()
+      }, result => {
+        if (result.success) {
+          document.getElementById("room").textContent =
+            "Room code: " + result.code;
+        } else alert(result.error);
+      });
+    }
+
+    socket.on("lobbyUpdate", data => updatePlayers(data.players, data.host));
+
+    function updatePlayers(players, hostId) {
+      const box = document.getElementById("players");
+      box.innerHTML = "";
+
+      players.forEach(p => {
+        const line = document.createElement("div");
+        line.className = "row";
+
+        line.appendChild(spriteFor(p.id, 3));
+
+        if (p.id === hostId) {
+          const crown = drawPixels(ICON_CROWN, { y: "#ffd23f", o: "#ff9a1f" }, 3);
+          crown.title = "Host";
+          line.appendChild(crown);
+        }
+
+        const name = document.createElement("span");
+        name.textContent = p.username;
+        line.appendChild(name);
+
+        line.appendChild(drawPixels(
+          p.ready ? ICON_CHECK : ICON_WAIT,
+          p.ready ? { g: "#3dff7a" } : { a: "#9a9ab0", s: "#ffd23f" },
+          3
+        ));
+
+        const status = document.createElement("span");
+        status.className = p.ready ? "ready" : "wait";
+        status.textContent = p.ready ? "READY" : "WAITING";
+        line.appendChild(status);
+
+        box.appendChild(line);
+      });
+    }
+
+    // ---------- Decorations ----------
+    function addPeople(boxId, people) {
+      const box = document.getElementById(boxId);
+      people.forEach((p, i) => {
+        const c = spriteFor(p.id, 6, p.acc);
+        c.className = "person";
+        c.style.animationDelay = (i * 0.3) + "s";
+        box.appendChild(c);
+      });
+    }
+
+    function scatterDecor() {
+      for (let i = 0; i < 18; i++) {
+        const d = DECOS[i % DECOS.length];
+        const c = drawPixels(d[0], d[1], 3 + (i % 3));
+        c.className = "float";
+        c.style.left = (Math.random() * 94) + "%";
+        c.style.top = (Math.random() * 90) + "%";
+        c.style.animationDelay = (Math.random() * 3) + "s";
+        document.body.appendChild(c);
+      }
+    }
+
+    addPeople("decoL", [
+      { id: "mia", acc: "bow" },
+      { id: "leo", acc: "shades" },
+      { id: "zed", acc: "crown" }
+    ]);
+    addPeople("decoR", [
+      { id: "ana", acc: "crown" },
+      { id: "kai", acc: "bow" },
+      { id: "sam", acc: "shades" }
+    ]);
+    scatterDecor();
+    document.getElementById("logo").appendChild(spriteFor("logo", 5, "crown"));
+
+    // ---------- NEW: Team round ----------
+
+    // Only the host sees the START TEAM ROUND button.
+    const baseUpdate = updatePlayers;
+    updatePlayers = function (players, hostId) {
+      baseUpdate(players, hostId);
+      document.getElementById("startBtn").style.display =
+        hostId === socket.id ? "inline-block" : "none";
+    };
+
+    function startTeam() {
+      socket.emit("startGame", { level: 0 }, result => {
+        if (!result.success) alert(result.error);
+      });
+    }
+
+    const frame = document.getElementById("gameFrame");
+    const peers = {}; // the other players' positions
+
+    // The server says: go! Everyone opens the same level.
+    socket.on("gameStart", d => {
+      for (const k in peers) delete peers[k];
+      frame.onload = () => frame.contentWindow.focus();
+            frame.src = "/parkour.html?mp=1&lv=" + d.level + "&mode=" + d.mode + "&role=" + (d.monster === socket.id ? "monster" : "runner");
+      frame.style.display = "block";
+    });
+
+    // Other players' positions go into the game
+    socket.on("pos", d => {
+      peers[d.id] = d;
+      frame.contentWindow.postMessage({ t: "peers", list: Object.values(peers) }, location.origin);
+    });
+
+    // Forget players who left
+    socket.on("lobbyUpdate", data => {
+      const ids = data.players.map(p => p.id);
+      for (const k in peers) if (!ids.includes(k)) delete peers[k];
+    });
+
+    // Someone reached the goal: the level is done for everyone
+    socket.on("teamDone", d => {
+      frame.contentWindow.postMessage({ t: "teamDone", by: d.by }, location.origin);
+      // In a team round, only "MENU" makes sense on the finish screen
+      setTimeout(() => {
+        try {
+          frame.contentDocument.querySelectorAll("#ov button[data-i]").forEach(b => b.remove());
+        } catch (e) {}
+      }, 600);
+    });
+
+    // Messages coming from the game
+    window.addEventListener("message", e => {
+      if (e.source !== frame.contentWindow) return;
+      const m = e.data || {};
+
+      if (m.t === "pos" && m.o) {
+        if ("dn" in m.o) {
+          if (Number.isFinite(m.o.dn)) socket.emit("finish", { time: m.o.dn });
+        } else {
+          socket.volatile.emit("pos", m.o);
+        }
+      }
+
+      if (m.t === "exit") {
+        frame.style.display = "none";
+        frame.src = "about:blank";
+      }
+    });
+  </script>
+
+  <script src="/game.js"></script>
+  <script src="/chat.js"></script>
+    <script src="/modes.js"></script>
+      <script src="/avatars.js"></script>
+</body>
+</html>

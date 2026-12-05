@@ -79,16 +79,16 @@
   // ---------- styles + lobby panel ----------
   const style = document.createElement("style");
   style.textContent = `
-    #avRow { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 6px; margin-top: 4px; }
-    .avb { display: flex; flex-direction: column; align-items: center; gap: 4px; background: #11112a;
+    #avRow { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+    .avb { box-sizing: border-box; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: #11112a;
       border: 3px solid #3a3a8a; color: #fff; font-family: inherit; font-size: 9px; padding: 8px 4px;
       margin: 0; cursor: pointer; }
     .avb.on { border-color: #3dff7a; }
     .avb canvas { display: block; margin: 0 auto; }
     @media (pointer:coarse) {
       #avCard { margin-top: 14px !important; }
-      #avRow { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 4px; }
-      .avb { font-size: 7px; padding: 5px 2px; border-width: 2px; }
+      #avRow { gap: 4px; }
+      .avb { width: 64px; font-size: 7px; padding: 5px 2px; border-width: 2px; }
       .avb canvas { width: 24px; height: 36px; }
     }
   `;

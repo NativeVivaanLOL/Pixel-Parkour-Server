@@ -1,0 +1,13 @@
+        ok: !!ok,
+        gems: AD_GEMS,
+        reason: ok ? "ok" : ((DEV_SIM || realAvailable) ? "no-fill" : "unavailable")
+      }, location.origin);
+    }
+  }
+    `;
+
+  ads = one(ads,
+    `    if (m.t === "ad") commercialBreak();`,
+    `    if (m.t === "ad") commercialBreak();\n    if (m.t === "rewarded") rewardGame();`,
+    "message handler");
+

@@ -1,133 +1,903 @@
-// Run once from your project folder:  node patch.js
-// It edits public/parkour.html, public/index.html and package.json (backups: *.bak)
-const fs = require("fs");
-const vm = require("vm");
-let problems = 0;
-const bad = m => { console.log("! " + m); problems++; };
-
-// Step 0: make sure the NEW files are really in place
-function need(file, marker, what) {
-  if (!fs.existsSync(file)) return bad("MISSING " + file + " (" + what + ")");
-  if (marker && !fs.readFileSync(file, "utf8").includes(marker)) bad(file + " is still the OLD version (" + what + ")");
-}
-need("server.js", "checkText", "paste the new server.js over the old one");
-need("filter.js", "cleanName", "filter.js must be in the project root, next to server.js");
-need("public/modes.js", "coop", "replace public/modes.js with the new one");
-need("public/avatars.js", "MAX_SAVED", "replace public/avatars.js with the new one");
-
-// Every inline <script> must still compile after patching, or nothing is written
-function compiles(html) {
-  const re = /<script>([\s\S]*?)<\/script>/g;
-  let m, n = 0;
-  while ((m = re.exec(html))) {
-    n++;
-    try { new vm.Script(m[1]); } catch (e) { return "script #" + n + ": " + e.message; }
-  }
-  return null;
-}
-
-function patch(file, edits, doneMarker) {
-  if (!fs.existsSync(file)) return bad("Missing file: " + file);
-  let s = fs.readFileSync(file, "utf8");
-  if (doneMarker && s.includes(doneMarker)) { console.log("Already patched: " + file + " (skipped)"); return; }
-  let failed = 0;
-  for (const [from, to] of edits) {
-    const count = s.split(from).length - 1;
-    if (count !== 1) { bad(file + ": expected 1 match but found " + count + " for: " + from.slice(0, 70)); failed++; continue; }
-    s = s.replace(from, () => to);
-  }
-  if (failed) return bad(file + " NOT changed (" + failed + " edit(s) did not match)");
-  const err = compiles(s);
-  if (err) return bad(file + " NOT changed: patched code would not compile (" + err + ")");
-  if (!fs.existsSync(file + ".bak")) fs.copyFileSync(file, file + ".bak");
-  fs.writeFileSync(file, s);
-  console.log("Patched " + file);
-}
-
-// ---------- 10 new HARD levels (23-32) ----------
-const HARD = `,
-{n:'NEEDLE LEAP',s:['#1a0a2e','#4a1d7a'],t:'#ff6bd6',b:'#2b1050',h:'#ffffff',m:'#35106b'},
-{n:'SAW MILL',s:['#2b1a0a','#8a5a2a'],t:'#ffcf6b',b:'#4a2a10',h:'#ff3d3d',m:'#5c3a18'},
-{n:'LASER MAZE',s:['#000a1a','#003a5c'],t:'#00ffd5',b:'#05223a',h:'#ff2e63',m:'#08304f'},
-{n:'CRUMBLE CANYON',s:['#ff9a5a','#ffe0a0'],t:'#d9a05b',b:'#8c4a22',h:'#2b1a5c',m:'#c8703a'},
-{n:'GLASS BRIDGE',s:['#8fe0ff','#f0fbff'],t:'#bff4ff',b:'#4a9ac4',h:'#ff3d6e',m:'#7ac4e8'},
-{n:'CHOMP ALLEY',s:['#1a0033','#5b1480'],t:'#b66bff',b:'#2a0a4a',h:'#ffd23f',m:'#3a0a66'},
-{n:'THE GAUNTLET',s:['#2a0000','#6a0a0a'],t:'#ff7a3d',b:'#3a0c0c',h:'#ffffff',m:'#5a1010'},
-{n:'VERTIGO',s:['#0a0a2a','#2a4a9a'],t:'#9ad8ff',b:'#141a5c',h:'#ff6bd6',m:'#1c2a7a'},
-{n:'NO MERCY',s:['#000000','#2b0a2b'],t:'#ff3df2',b:'#1a0a1a',h:'#00ff66',m:'#2b0a3a'},
-{n:'PIXEL HELL',s:['#1a0000','#ff2a00'],t:'#ffe94a',b:'#2a0000',h:'#ffffff',m:'#7a0a00'}];`;
-
-// ---------- coop gates and pads ----------
-const COOP = `
-const MODE=MP?(new URLSearchParams(location.search).get('mode')||''):'';let plId=0;
-function addGates(){const P=L.P.slice(),pc=['#ff3df2','#38e1ff','#ffd23f','#3dff7a','#ff8a3d'],ok=q=>!q.k&&q.w>=22;L.Pl=[];let n=0,last=-9;
- for(let b=4;b<P.length-2&&n<10;b++){if(!ok(P[b])||b-last<4)continue;
-  let a=b-1;while(a>=b-3&&!ok(P[a]))a--;let c=b+1;while(c<=b+3&&c<P.length-1&&!ok(P[c]))c++;
-  if(a<b-3||c>b+3||c>=P.length-1)continue;
-  const A=P[a],B=P[b],C=P[c];n++;last=b;
-  const gt=mk(B.x+B.w/2-2,B.y-56,4,4);gt.h=56;gt.gid=n;gt.col=pc[n%5];gt.far=C.x+C.w/2;L.P.push(gt);
-  L.Pl.push({x:A.x+A.w/2-6,y:A.y,w:12,id:n,col:gt.col},{x:C.x+C.w/2-6,y:C.y,w:12,id:n,col:gt.col})}}`;
-
-const GATE_STEP = `if(L.Pl){plId=0;if(!dead)for(const k of L.Pl)if(p.on&&p.x+3>k.x&&p.x+3<k.x+k.w&&Math.abs(p.y+8-k.y)<3)plId=k.id;
- for(const q of L.P)if(q.gid)q.on=!(plId==q.gid||others.some(o=>o.presence&&o.presence.pl==q.gid)||(others.length>0&&others.every(o=>o.presence&&o.presence.x>q.far+40)))}
- `;
-
-const GATE_DRAW = `if(L.Pl){for(const q of L.P)if(q.gid&&q.on){R(q.x,q.y,q.w,q.h,q.col);R(q.x+1,q.y,1,q.h,'#fff6')}
-  for(const k of L.Pl){const on=plId==k.id||others.some(o=>o.presence&&o.presence.pl==k.id);R(k.x,k.y-(on?1:3),k.w,on?1:3,on?'#fff':k.col)}}
- `;
-
-patch("public/parkour.html", [
-  // harder levels
-  ["{n:'THE VOID',s:['#000000','#1a0033'],t:'#b9ff3d',b:'#2b2b2b',h:'#ff3d3d',m:'#2a0a4a'}];",
-   "{n:'THE VOID',s:['#000000','#1a0033'],t:'#b9ff3d',b:'#2b2b2b',h:'#ff3d3d',m:'#2a0a4a'}" + HARD],
-  [",P=[],S=[],Sw=[],C=[],Gm=[],Ls=[];", ",hd=Math.max(0,i-21),P=[],S=[],Sw=[],C=[],Gm=[],Ls=[];"],
-  ["let gap=Math.min(40,(10+r()*(8+d*4))|0);w=fin?90:22+((r()*Math.max(8,36-d*3))|0);",
-   "let gap=Math.min(40+Math.min(hd*.6|0,6),(10+r()*(8+d*4))|0);w=fin?90:(22-Math.min(hd,8))+((r()*Math.max(8,36-d*3))|0);"],
-  // monster fixes
-  ["function die(w='x'){if(dead||scene!='play')return;",
-   "function die(w='x'){if(dead||scene!='play'||(ROLE=='monster'&&w!='fall'))return;"],
-  ["mon=i>=9?{k:i-9,x:0,y:0}:null;", "mon=(i>=9&&!MP)?{k:i-9,x:0,y:0}:null;"],
-  ["toast((i+1)+'/'+LV.length+'  '+LV[i].n+(i>=9?'  +CHOMPY':''),1600);beep(520,.1)}",
-   "toast((i+1)+'/'+LV.length+'  '+LV[i].n+(i>=9&&!MP?'  +CHOMPY':'')+(ROLE=='monster'?'  YOU ARE THE MONSTER! CATCH THEM ALL':ROLE=='runner'?'  RUN! A MONSTER IS HUNTING YOU':MODE=='coop'?'  COOP: STAND ON PADS TO OPEN GATES':''),2800);beep(520,.1);if(MODE=='coop')addGates()}"],
-  ["const ROLE=MP?(new URLSearchParams(location.search).get('role')||''):'';",
-   "const ROLE=MP?(new URLSearchParams(location.search).get('role')||''):'';" + COOP],
-  ["if(scene=='play')step();else t++}",
-   "if(scene=='play')step();else{t++;if(scene=='caught'&&rm&&!(t%6))rm.presence({x:+p.x.toFixed(1),y:+p.y.toFixed(1),f:p.f,on:0,m:0,av:sv.av|0,dd:1,pl:0}).catch(()=>{})}}"],
-  ["if(m.t=='roundEnd'&&(scene=='play'||scene=='caught')){", "if(m.t=='roundEnd'&&(scene=='play'||scene=='caught'||scene=='clear')){"],
-  // coop pads and gates
-  ["av:ROLE=='monster'?8:sv.av|0,dd:dead?1:0}", "av:ROLE=='monster'?8:sv.av|0,dd:dead?1:0,pl:plId}"],
-  ["if(dead){if(--dead<=0)respawn();return}", GATE_STEP + "if(dead){if(--dead<=0)respawn();return}"],
-  ["drawO();drawMon();for(const a of parts)R(a.x,a.y,2,2,a.c);", GATE_DRAW + "drawO();drawMon();for(const a of parts)R(a.x,a.y,2,2,a.c);"]
-], "NEEDLE LEAP");
-
-patch("public/index.html", [
-  ['maxlength="14"', 'maxlength="15"'],
-  ['<script src="/avatars.js"></script>\\', '<script src="/avatars.js"></script>']
-], 'maxlength="15"');
-
-// package.json: add a start script
-try {
-  const pj = JSON.parse(fs.readFileSync("package.json", "utf8"));
-  pj.main = "server.js";
-  pj.scripts = Object.assign({}, pj.scripts, { start: "node server.js" });
-  if (!fs.existsSync("package.json.bak")) fs.copyFileSync("package.json", "package.json.bak");
-  fs.writeFileSync("package.json", JSON.stringify(pj, null, 2) + "\n");
-  console.log("Patched package.json");
-} catch (e) { console.log("! package.json: " + e.message); problems++; }
-
-// ---------- final checklist ----------
-const has = (f, t) => fs.existsSync(f) && fs.readFileSync(f, "utf8").includes(t);
-const checks = [
-  ["Server uses the chat/name filter", has("server.js", "checkText") && has("filter.js", "cleanName")],
-  ["Name limit is 15 in the page", has("public/index.html", 'maxlength="15"')],
-  ["Hard levels 23-32 are in", has("public/parkour.html", "PIXEL HELL")],
-  ["Coop gates are in", has("public/parkour.html", "addGates") && has("server.js", "checkCoop") && has("public/modes.js", "coop")],
-  ["Monster fixes are in", has("public/parkour.html", "ROLE=='monster'&&w!='fall'")],
-  ["Multiple saved avatars are in", has("public/avatars.js", "MAX_SAVED")],
-  ["npm start works", has("package.json", '"start"')]
-];
-console.log("\nCHECKLIST");
-for (const [name, ok] of checks) { console.log((ok ? "  [OK]   " : "  [FAIL] ") + name); if (!ok) problems++; }
-console.log(problems
-  ? "\n" + problems + " problem(s). Paste this whole output to me."
-  : "\nEverything is in place. NOW: stop the server (Ctrl+C), run npm start, then hard refresh the page (Ctrl+Shift+R).");
+ .scot $48.39
+ .edu.gl $55.79
+ .cruises $47.98
+ .fit $36.63
+ .recht.pro $153.25
+ .bar $82.8
+ .dev $24.99
+ .coupons $47.98
+ .dental $56.45
+ .barcelona $78.78
+ .farm $32.25
+ .tel $19.2
+ .vin $51.61
+ .vip $40.06
+ .pics $36.75
+ .beer $36.75
+ .energy $92.75
+ .priv.no $17.17
+ .surf $36.75
+ .recipes $52.82
+ .org.es $12.73
+ .community $32.25
+ .lighting $22.57
+ .click $17.75
+ .vacations $32.25
+ .science $36.04
+ .deals $32.25
+ .institute $23.78
+ .adult $118.08
+ .wine $47.98
+ .boston $20.4
+ .compare $36.75
+ .hosting $434.0
+ .ceo $110.4
+ .investments $98.8
+ .porn $118.08
+ .reisen $18.94
+ .gold $92.75
+ .how $36.63
+ .golf $52.82
+ .systems $27.41
+ .wedding $36.63
+ .website $36.61
+ .yokohama $17.62
+ .business $11.9
+ .jobs $126.0
+ .sex $118.08
+ .photo $36.75
+ .org.cn $24.0
+ .shoes $51.61
+ .actor $37.09
+ .sale $32.25
+ .med.pro $153.25
+ .blue $20.15
+ .schule $21.36
+ .lease $47.98
+ .surgery $44.95
+ .kiwi $33.75
+ .london $48.39
+ .accountant $36.04
+ .beauty $20.4
+ .ist $23.76
+ .com.ai $99.0
+ .graphics $22.57
+ .miami $24.0
+ .bet $22.57
+ .red $20.15
+ .fitness $32.25
+ .contact $11.9
+ .club $22.53
+ .legal $56.45
+ .florist $29.83
+ .viajes $44.35
+ .gifts $29.83
+ .tires $86.7
+ .org.ai $99.0
+ .ventures $47.98
+ .gen.nz $43.31
+ .vision $32.25
+ .ninja $27.41
+ .pharmacy $1270.0
+ .claims $57.66
+ .parts $32.25
+ .exchange $32.25
+ .party $36.04
+ .accountants $92.75
+ .salon $51.61
+ .loan $36.04
+ .com.cn $24.0
+ .com.co $18.79
+ .com.cm $99.2
+ .training $32.25
+ .com.ci $690.3
+ .nom.co $16.68
+ .directory $22.57
+ .edu.mt $12.15
+ .pri.ee $17.79
+ .exposed $18.94
+ .company $14.1
+ .dating $52.82
+ .live $27.41
+ .digital $34.67
+ .sexy $3511.0
+ .realty $340.8
+ .football $22.57
+ .forum $54.03
+ .com.bd $52.3
+ .management $21.36
+ .uno $28.49
+ .coffee $32.25
+ .baby $82.8
+ .airforce $32.25
+ .bid $36.04
+ .family $29.83
+ .college $75.39
+ .gift $26.04
+ .career $116.0
+ .expert $52.82
+ .select $36.75
+ .education $28.02
+ .rehab $32.25
+ .movie $262.15
+ .bio $65.53
+ .discount $28.02
+ .ski $51.61
+ .nom.es $12.73
+ .supplies $21.36
+ .property $153.5
+ .rip $20.15
+ .pet $21.36
+ .africa $15.07
+ .boutique $29.83
+ .aca.pro $153.25
+ .wtf $29.83
+ .swiss $155.34
+ .it $9.99
+ .law.pro $153.25
+ .hiphop $36.61
+ .tienda $51.61
+ .com.tt $58.68
+ .com.tr $26.65
+ .coach $52.82
+ .dog $51.61
+ .sarl $28.02
+ .trading $17.73
+ .pink $20.15
+ .works $32.25
+ .city $22.57
+ .aero $81.66
+ .holiday $51.61
+ .healthcare $57.66
+ .world $32.25
+ .stream $36.04
+ .co.ao $410.9
+ .mobi.ng $9.2
+ .mobi $26.2
+ .camera $50.4
+ .name.ng $5.0
+ .mex.com $20.04
+ .haus $28.02
+ .restaurant $51.61
+ .fin.ec $86.7
+ .health $81.66
+ .menu $44.76
+ .quebec $36.7
+ .cheap $29.83
+ .mba $32.25
+ .kaufen $29.83
+ .industries $35.88
+ .report $21.36
+ .xxx $118.08
+ .fun $45.18
+ .codes $52.82
+ .auto $2645.0
+ .capital $57.66
+ .casino $135.1
+ .enterprises $32.25
+ .photos $22.57
+ .radio $350.65
+ .download $36.04
+ .reviews $50.4
+ .maori.nz $43.31
+ .charity $28.02
+ .jetzt $18.94
+ .host $107.04
+ .xyz $19.5
+ .soy $33.33
+ .credit $92.75
+ .international $26.2
+ .lat $36.75
+ .jur.pro $153.25
+ .law $122.7
+ .poker $53.42
+ .estate $32.25
+ .domains $35.88
+ .equipment $21.36
+ .wales $20.94
+ .film $99.2
+ .moda $28.02
+ .christmas $52.53
+ .dentist $50.4
+ .plus $32.25
+ .aaa.pro $153.25
+ .army $32.25
+ .careers $57.66
+ .markets $15.31
+ .cafe $35.88
+ .villas $44.95
+ .bingo $47.98
+ .eus $96.04
+ .financial $47.98
+ .university $50.4
+ .nuidn $27.01
+ .best $110.4
+ .storage $692.5
+ .media $35.88
+ .shiksha $17.91
+ .eng.pro $153.25
+ .vodka $36.75
+ .design $62.28
+ .men $36.04
+ .ngo $19.85
+ .today $23.78
+ .construction $32.25
+ .land $32.25
+ .sucks $302.0
+ .social $32.25
+ .doctor $98.8
+ .contractors $29.83
+ .singles $29.83
+ .earth $28.37
+ .fyi $20.15
+ .immo $28.02
+ .luxury $44.41
+ .online $44.3
+ .productions $32.25
+ .sport $456.0
+ .properties $32.25
+ .luxe $24.38
+ .com.mx $35.97
+ .com.my $120.5
+ .fie.ee $17.79
+ .com.mw $138.1
+ .com.mt $37.23
+ .com.mu $88.5
+ .supply $21.36
+ .observer $11.9
+ .bank $1028.0
+ .com.mk $33.66
+ .band $26.2
+ .press $81.66
+ .dance $23.78
+ .net.lb $239.3
+ .events $32.25
+ .shopping $29.83
+ .app $26.99
+ .bible $153.5
+ .taxi $52.82
+ .it.ao $410.9
+ .info.ec $86.7
+ .nameemail $20.12
+ .horse $36.75
+ .off.ai $99.0
+ .wang $15.48
+ .attorney $50.4
+ .madrid $52.91
+ .com.lb $239.3
+ .photography $29.83
+ .gratis $18.94
+ .yoga $36.63
+ .global $72.18
+ .giving $27.99
+ .juegos $434.0
+ .democrat $29.83
+ .org.rs $93.6
+ .bar.pro $153.25
+ .co.zw $61.0
+ .audio $153.5
+ .kitchen $51.61
+ .gives $27.99
+ .email $24.99
+ .realestate $107.6
+ .art $22.92
+ .associates $33.46
+ .consulting $38.3
+ .one $24.99
+ .black $53.42
+ .ong $19.85
+ .store $67.87
+ .services $32.25
+ .team $29.83
+ .broker $28.62
+ .monster $19.64
+ .marketing $35.88
+ .partners $57.66
+ .watch $35.88
+ .com.ni $99.2
+ .cricket $80.52
+ .fish $35.88
+ .com.ng $9.2
+ .com.nf $77.1
+ .com.na $470.3
+ .fashion $36.63
+ .insurance $1028.0
+ .makeup $20.4
+ .country $3725.41
+ .builders $32.25
+ .voting $1174.89
+ .express $32.25
+ .run $22.57
+ .quest $20.4
+ .acct.pro $153.25
+ .school.nz $43.31
+ .furniture $98.8
+ .school $32.25
+ .icu $16.08
+ .tech $70.69
+ .courses $44.53
+ .glass $51.61
+ .town $29.83
+ .solutions $26.2
+ .degree $40.72
+ .boats $19.54
+ .engineering $52.82
+ .pro $21.36
+ .plumbing $47.98
+ .camp $47.98
+ .futbol $11.9
+ .tube $36.75
+ .gripe $28.02
+ .museum $71.75
+ .name $12.27
+ .desi $23.64
+ .clothing $29.83
+ .page $16.92
+ .support $23.78
+ .shop $43.12
+ .cards $32.25
+ .voto $67.34
+ .net.nz $43.31
+ .cpa.pro $153.25
+ .show $35.88
+ .org.nz $43.31
+ .rodeo $10.8
+ .video $32.25
+ .house $35.88
+ .kim $20.15
+ .life $31.04
+ .auction $29.83
+ .net.nf $77.1
+ .gal $96.04
+ .net.ng $9.2
+ .pizza $52.82
+ .net.ni $99.2
+ .org.ni $99.2
+ .memorial $44.95
+ .org.ng $9.2
+ .org.nf $77.1
+ .vote $74.6
+ .gay $44.41
+ .organic $68.55
+ .net.mu $88.5
+ .news $27.41
+ .delivery $47.98
+ .llc $32.25
+ .green $65.53
+ .toys $51.61
+ .pro.ec $44.3
+ .center $22.57
+ .rentals $32.25
+ .technology $26.2
+ .jpn.com $52.3
+ .bond $16.04
+ .engineer $32.25
+ .forex $38.3
+ .tokyo $17.62
+ .money $32.25
+ .fund $52.82
+ .catering $32.25
+ .net.ma $104.8
+ .pub $32.25
+ .buzz $41.94
+ .finance $51.61
+ .studio $31.04
+ .org.ma $104.8
+ .casa $11.9
+ .moe $23.76
+ .software $32.25
+ .com.es $12.73
+ .mom $44.3
+ .rent $75.96
+ .tips $27.41
+ .fan $44.35
+ .com.ee $17.79
+ .com.ec $82.8
+ .review $36.04
+ .games $26.2
+ .cash $29.83
+ .reise $81.86
+ .gallery $22.57
+ .guide $32.25
+ .nagoya $17.62
+ .org.lb $239.3
+ .cnregional $24.0
+ .flowers $153.5
+ .net.cm $99.2
+ .net.co $16.68
+ .net.cn $24.0
+ .work $12.74
+ .org.mx $56.38
+ .org.mu $88.5
+ .okinawa $17.62
+ .cars $2645.0
+ .fail $32.25
+ .forsale $29.83
+ .tattoo $52.53
+ .gb.net $13.91
+ .webcam $36.04
+ .style $32.25
+ .com.cy $137.94
+ .apartments $50.4
+ .care $34.67
+ .lgbt $54.03
+ .love $36.75
+ .com.gy $44.3
+ .study $36.75
+ .racing $36.04
+ .com.gt $49.4
+ .church $35.88
+ .republican $32.25
+ .lol $36.75
+ .direct $32.25
+ .irish $18.94
+ .solar $50.4
+ .net.bd $52.3
+ .foundation $28.02
+ .com.gl $55.79
+ .geek.nz $43.31
+ .tools $29.83
+ .pictures $11.9
+ .promo $21.36
+ .com.gi $113.56
+ .computer $32.25
+ .mortgage $50.4
+ .cooking $36.75
+ .holdings $52.82
+ .place $18.94
+ .berlin $60.87
+ .academy $32.25
+ .archi $74.6
+ .hamburg $60.87
+ .net.ai $99.0
+ .hockey $47.98
+ .coop $104.8
+ .agency $23.78
+ .cool $32.25
+ .tennis $54.03
+ .guitars $153.5
+ .bargains $29.83
+ .help $40.07
+ .site $45.26
+ .avocat.pro $153.25
+ .chat $32.25
+ .garden $36.63
+ .travel $116.95
+ .date $36.04
+ .diamonds $47.98
+ .guru $34.67
+ .navy $28.02
+ .wiki $34.98
+ .blog $36.75
+ .tours $51.61
+ .space $36.64
+ .cloud $44.95
+ .eco $96.5
+ .ryukyu $17.62
+ .maison $47.98
+ .zone $32.25
+ .theater $51.61
+ .net.gy $44.3
+ .xin $24.0
+ .gmbh $32.25
+ .group $18.94
+ .jewelry $52.82
+ .vet $34.67
+ .loans $92.75
+ .amsterdam $52.91
+ .net.gg $82.65
+ .lotto $1635.5
+ .tax $57.66
+ .net.gl $55.79
+ .voyage $47.98
+ .market $35.88
+ .condos $47.98
+ .med.ec $86.7
+ .med.ee $17.79
+ .repair $32.25
+ .game $489.99
+ .tickets $500.0
+ .cab $28.02
+ .link $15.2
+ .faith $36.04
+ .insure $51.61
+ .cam $38.4
+ .cnidn $36.04
+ .bike $32.25
+ .network $28.02
+ .hair $20.4
+ .paris $60.76
+ .rocks $17.73
+ .car $2645.0
+ .cat $42.22
+ .immobilien $28.02
+ .diet $153.5
+ .hospital $51.61
+ .win $36.04
+ .ltd $28.0
+ .lawyer $50.4
+ .cleaning $52.82
+ .rest $44.41
+ .soccer $21.36
+ .limited $29.83
+ .fishing $36.75
+ .ink $34.98
+ .creditcard $153.25
+ .limo $47.98
+ .fans $84.4
+ .org.gl $55.79
+ .org.gi $113.56
+ .trade $36.04
+ .build $82.8
+ .org.gg $82.65
+ .net.ec $82.8
+ .nyc $36.75
+ .clinic $52.82
+ .flights $47.98
+Africa
+ .dj $78.78
+ .ls $104.17
+ .ly $186.5
+ .org.ls $104.17
+ .ug $116.0
+ .ma $104.8
+ .or.ke $80.52
+ .mc $50.75
+ .mg $144.59
+ .yt $16.78
+ .mo.bi $74.64
+ .ac.ke $40.76
+ .com.ly $110.4
+ .mr $128.2
+ .io $99.95
+ .za.com $409.67
+ .mu $88.5
+ .mw $138.1
+ .co.bi $74.64
+ .co.bw $55.2
+ .na $4657.96
+ .re $24.03
+ .net.so $79.95
+ .net.sc $111.52
+ .ng $44.3
+ .co.ke $80.52
+ .sc.ke $40.76
+ .org.bw $55.2
+ .org.sc $111.52
+ .rw $310.77
+ .bi $74.64
+ .ne.ke $40.76
+ .org.bi $74.64
+ .co.za $7.21
+ .sc $111.52
+ .sd $188.7
+ .bw $280.0
+ .com.so $79.95
+ .sl $83.94
+ .ke $114.88
+ .sn $81.53
+ .so $79.95
+ .me.ke $40.76
+ .cd $434.57
+ .st $82.91
+ .or.bi $74.64
+ .com.sc $104.8
+ .cg $429.08
+ .ci $27.0
+ .info.ke $40.76
+ .cm $112.29
+ .com.bi $74.64
+ .co.ls $104.17
+ .edu.bi $74.64
+ .co.ug $116.0
+ .tg $108.5
+ .info.bi $74.64
+ .mobi.ke $40.76
+ .org.so $79.95
+ .tn $31.32
+ .to $116.0
+North America
+ .tt $317.4
+ .pr $1454.0
+ .ac.ni $99.2
+ .com.vc $39.58
+ .net.ht $38.4
+ .net.do $93.6
+ .hn $88.5
+ .p.lc $61.0
+ .us.org $29.55
+ .l.lc $61.0
+ .dm $171.4
+ .org.ht $38.4
+ .org.do $93.6
+ .do $116.0
+ .nom.ag $71.4
+ .ht $110.4
+ .com.ag $71.4
+ .net.hn $88.5
+ .org.hn $88.5
+ .net.lc $61.0
+ .ac.nz $36.59
+ .org.lc $61.0
+ .co.lc $61.0
+ .us.com $29.55
+ .ac $57.45
+ .mq $137.94
+ .ag $103.68
+ .com.do $93.6
+ .ms $41.81
+ .com.ht $38.4
+ .org.vc $39.58
+ .mx $53.78
+ .an $75.16
+ .com.hn $88.5
+ .vc $39.58
+ .org.ag $71.4
+ .vg $11.88
+ .ax $43.64
+ .com.lc $61.0
+ .ni $720.0
+ .info.ht $38.4
+ .com.pa $77.1
+ .co.ag $71.4
+ .adult.ht $38.4
+ .bs $170.0
+ .bz $35.99
+ .gd $11.88
+ .com.bs $170.0
+ .sx $39.88
+ .net.vc $39.58
+ .gp $144.59
+ .gt $99.2
+ .net.ag $71.4
+ .cr $197.5
+ .tc $115.34
+ .ac.mu $88.5
+ .pa $192.0
+ .cu $867.73
+ .lc $77.1
+ .pm $16.78
+Asia
+ .ac.vn $71.4
+ .pro.vn $71.4
+ .hk $67.67
+ .ps $80.05
+ .tw $34.67
+ .net.ua $55.2
+ .in.net $12.2
+ .gen.in $14.92
+ .org.ua $55.2
+ .info.vn $71.4
+ .com.af $42.41
+ .ua $137.0
+ .gov.vn $71.4
+ .net.ps $44.3
+ .net.ph $126.0
+ .qa $23.78
+ .org.ps $44.3
+ .net.pk $55.2
+ .org.pk $55.2
+ .id $35.31
+ .org.ph $126.0
+ .mn $54.04
+ .ae $85.67
+ .af $97.52
+ .in $15.82
+ .uz $120.5
+ .com.ua $55.2
+ .in.th $60.58
+ .iq $363.6
+ .ir $39.08
+ .my $137.0
+ .com.ps $44.3
+ .org.af $42.41
+ .org.in $14.92
+ .ae.org $29.55
+ .com.lk $17.4
+ .firm.in $14.92
+ .health.vn $71.4
+ .com.pk $55.2
+ .vn $73.68
+ .az $467.64
+ .com.ph $126.0
+ .tm.mc $29.55
+ .co.in $14.92
+ .com.kz $71.4
+ .jp $92.0
+ .biz.vn $71.4
+ .sa.com $409.67
+ .sa $159.0
+ .net.vn $71.4
+ .sg $49.07
+ .jp.net $12.8
+ .name.vn $71.4
+ .kg $61.0
+ .org.vn $71.4
+ .com.sg $48.82
+ .edu.vn $71.4
+ .com.sa $159.0
+ .kiev.ua $55.2
+ .org.kz $71.4
+ .asia $18.6
+ .int.vn $71.4
+ .kr $35.8
+ .cn.com $52.3
+ .cn $11.88
+ .kz $71.4
+ .net.af $42.41
+ .net.in $14.92
+ .la $39.51
+ .tj $52.3
+ .com.az $382.55
+ .ph $149.72
+ .tm $113.09
+ .co.id $36.63
+ .com.vn $71.4
+ .pk $55.2
+ .ind.in $14.92
+ .lk $43.12
+Europe
+ .de $7.51
+ .me.uk $12.73
+ .net.lv $31.52
+ .waw.pl $22.17
+ .pt $27.61
+ .com.al $65.7
+ .dk $19.99
+ .lt $24.48
+ .uk.com $40.93
+ .lu $26.82
+ .hr $145.31
+ .lv $31.52
+ .org.lv $31.52
+ .biz.pl $22.17
+ .org.pt $36.51
+ .net.pl $22.17
+ .uk $12.36
+ .me $28.81
+ .org.pl $22.17
+ .ie $71.89
+ .mk $33.66
+ .eu.com $28.24
+ .conf.lv $31.52
+ .edu.pl $22.17
+ .im $35.98
+ .mt $37.23
+ .ai $139.92
+ .com.hr $43.69
+ .com.lv $31.52
+ .is $61.28
+ .al $65.7
+ .am $49.4
+ .edu.pt $36.51
+ .es $11.49
+ .com.pt $36.51
+ .com.de $10.12
+ .asn.lv $31.52
+ .at $22.99
+ .com.pl $22.17
+ .je $113.56
+ .ro $65.7
+ .nl $10.7
+ .ba $118.0
+ .org.uk $12.73
+ .no $16.98
+ .rs $120.5
+ .be $11.54
+ .fi $24.48
+ .hu.net $48.7
+ .ru $27.78
+ .bg $62.24
+ .id.lv $31.52
+ .fo $93.19
+ .fr $12.3
+ .or.at $21.42
+ .info.pl $22.17
+ .edu.lv $31.52
+ .se $39.99
+ .co.at $21.42
+ .net.je $82.65
+ .si $31.52
+ .by $91.98
+ .sk $34.37
+ .ru.com $186.3
+ .org.je $82.65
+ .sm $153.89
+ .co.je $82.65
+ .de.com $28.24
+ .ge $196.44
+ .gr.com $24.61
+ .gg $113.56
+ .com.se $17.36
+ .se.net $48.7
+ .su $31.2
+ .uk.net $40.93
+ .ch $13.66
+ .gl $55.79
+ .gr $24.48
+ .tm.fr $38.65
+ .cy $37.23
+ .cz $28.33
+ .pl $29.7
+ .li $24.25
+ .co.uk $12.73
+South America
+ .com.ar $116.0
+ .co.gl $55.79
+ .com.ve $88.5
+ .co.ee $31.52
+ .co.gg $82.65
+ .net.bo $126.0
+ .org.bo $126.0
+ .co.mz $159.0
+ .co.cm $99.2
+ .co.mw $138.1
+ .co.mu $88.5
+ .bo $291.0
+ .co.ci $27.0
+ .com.sv $96.96
+ .com.uy $114.88
+ .co.th $60.58
+ .co.gy $44.3
+ .co.na $78.78
+ .co.cr $110.4
+ .co.ve $88.5
+ .co.com $36.75
+ .ec $82.8
+ .gf $137.94
+ .net.pe $65.7
+ .sr $61.0
+ .org.pe $65.7
+ .sv $142.5
+ .com.bo $126.0
+ .co.tt $58.68
+ .org.ar $10.4
+ .uy $114.88
+ .co.rs $93.6
+ .com.py $153.5
+ .co.nz $43.31
+ .cl $49.92
+ .co.tz $61.0
+ .co.ma $104.8
+ .ar $320.21
+ .gy $44.3
+ .br.com $57.29
+ .pe $65.7
+ .com.pe $65.7
+Oceania
+ .nr $783.8
+ .hm $61.0
+ .org.sb $67.27
+ .fm $96.74
+ .info.au $17.56
+ .nu $32.99
+ .pw $28.08
+ .net.vu $116.0
+ .nz $43.31
+ .sb $67.27
+ .wf $13.44
+ .id.au $17.56
+ .sh $57.45
+ .org.vu $116.0
+ .net.au $17.56
+ .ws $37.37
+ .ki $1094.51
+ .org.au $17.56
+ .com.sb $67.27
+ .gi $113.56
+ .mp $36.63
+ .gm $28.37
+ .edu.vu $116.0
+ .asn.au $17.56
+ .gs $27.78
+ .as $82.8
+ .com.vu $116.0
+ .tf $16.78
+ .cx $28.96
+ .nc $38.4
+ .tk $9.54
+ .nf $137.0
+ .tl $62.98
+ .net.sb $67.27
+ .com.au $26.82
+ .vu $83.94
