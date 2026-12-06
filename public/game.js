@@ -31,7 +31,7 @@
   `);
 
     document.getElementById("room").insertAdjacentHTML("beforebegin",
-    `<button class="btn yellow" style="max-width:360px;margin-top:28px" onclick="document.getElementById('gameFrame').style.display='block';document.getElementById('gameFrame').src='/parkour.html'">PLAY SOLO</button>`);
+    `<button class="btn yellow" style="max-width:360px;margin-top:28px" onclick="document.getElementById('gameFrame').style.display='block';document.getElementById('gameFrame').src='parkour.html'">PLAY SOLO</button>`);
   // ---------- 2. The level (platforms, spikes, gems, flags) ----------
   const LEVEL = {
     platforms: [
