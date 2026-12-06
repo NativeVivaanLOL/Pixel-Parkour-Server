@@ -3,10 +3,9 @@
   const CONFIG = { REWARDED_ENABLED: true, SIMULATED_MS: 1500 };
   const qs = new URLSearchParams(location.search);
   const forceSim = qs.get('simad') === '1';
-  const isInspector = /inspector\.poki\.dev|staging\.poki\.dev|dev\.poki\.com/i.test(location.hostname) ||
-    /inspector\.poki\.dev|staging\.poki\.dev|dev\.poki\.com/i.test(document.referrer || '') ||
-    /inspector\.poki\.dev|staging\.poki\.dev|dev\.poki\.com/i.test(String((location.ancestorOrigins && location.ancestorOrigins[0]) || ''));
-  const isPokiHost = /(^|\.)poki\./i.test(location.hostname) || /poki/i.test(document.referrer || '') || /poki/i.test(String((location.ancestorOrigins && location.ancestorOrigins[0]) || ''));
+  const originStr = String(location.hostname + '|' + (document.referrer || '') + '|' + ((location.ancestorOrigins && location.ancestorOrigins[0]) || ''));
+  const isInspector = /inspector\.poki\.dev|staging\.poki\.dev|dev\.poki\.com/i.test(originStr);
+  const isPokiHost = /(^|\.)(poki|\.dev|pokigdn)/i.test(originStr);
   const sdk = () => (window.PokiSDK && typeof window.PokiSDK === 'object' ? window.PokiSDK : null);
   function hasRealSdk() { const s = sdk(); return !!(s && typeof s.rewardedBreak === 'function'); }
   function canUseReal() { return !forceSim && isPokiHost && hasRealSdk(); }
@@ -93,7 +92,7 @@
   }
 
   window.addEventListener('message', (e) => {
-    const f = document.getElementById('gameFrame');
+    const f = document.getElementById('kameFrame');
     if (!f || e.source !== f.contentWindow) return;
     const m = e.data || {};
     if (m.t === 'gp') {
