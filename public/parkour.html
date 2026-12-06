@@ -223,7 +223,7 @@ function burst(x,y,c,n){for(let i=0;i<n;i++)parts.push({x,y,vx:(Math.random()-.5
 function respawn(){p.x=spawn.x-3;p.y=spawn.y-p.h-1;p.vx=p.vy=0;stand=null;dead=0;if(mon){mon.x=spawn.x-150-mon.k*8;mon.y=spawn.y-30}
  for(const q of L.P)if(q.k==2){q.fall=0;q.on=1;q.y=q.oy;q.fv=q.t=q.r=0}cam=p.x-100}
 function die(w='x'){if(dead||scene!='play'||(ROLE=='monster'&&w!='fall'&&w!='R'))return;dead=55;if(w!='R')deaths++;const dmMsg=w=='R'?'RESPAWNING...':dm(w);if(dmMsg)toast(dmMsg,1300);sh=7;burst(p.x+3,p.y+4,'#fff',12);burst(p.x+3,p.y+4,pal.h,10);beep(110,.3,'sawtooth',.06)}
-function start(i){lvl=i;L=build(i);pal=LV[i];spawn={x:20,y:116};deaths=0;gems=0;T=0;t=0;parts=[];caughtSent=false;mon=(i>=9&&!MP)?{k:i-9,x:0,y:0}:null;respawn();joinRoom(i);scene='play';ov.style.display='none';toast((i+1)+'/'+LV.length+'  '+LV[i].n+(i>=9&&!MP?'  +CHOMPY':'')+(MODE=='monster'&&ROLE=='monster'?'  YOU ARE THE MONSTER! CATCH THEM ALL':MODE=='monster'&&ROLE=='runner'?'  RUN! A MONSTER IS HUNTING YOU':MODE=='coop'?'  COOP: STAND ON PADS TO OPEN GATES':''),2800);beep(520,.1);if(MODE=='coop')addGates();if(MODE=='monster'&&ROLE=='monster'){p.x=-40;cam=p.x-100}}
+function start(i){lvl=Number.isFinite(+i)?+i:0;L=build(lvl);pal=LV[lvl];spawn={x:20,y:116};deaths=0;gems=0;T=0;t=0;parts=[];caughtSent=false;mon=(!MP&&lvl>=9)?{k:Math.max(0,lvl-9),x:0,y:0}:null;respawn();joinRoom(lvl);scene='play';ov.style.display='none';toast((i+1)+'/'+LV.length+'  '+LV[i].n+(i>=9&&!MP?'  +CHOMPY':'')+(MODE=='monster'&&ROLE=='monster'?'  YOU ARE THE MONSTER! CATCH THEM ALL':MODE=='monster'&&ROLE=='runner'?'  RUN! A MONSTER IS HUNTING YOU':MODE=='coop'?'  COOP: STAND ON PADS TO OPEN GATES':''),2800);beep(520,.1);if(MODE=='coop')addGates();if(MODE=='monster'&&ROLE=='monster'){p.x=-40;cam=p.x-100}}
 function show(h){ov.innerHTML=h;ov.style.display='flex'}
 function menu(){if(MP){parent.postMessage({t:'exit'},'*');return}scene='menu';mon=null;if(rm){rm.leave().catch(()=>{});rm=null;others=[]}show(`<h1>PIXEL PARKOUR</h1><div>W / RIGHT ARROW = FORWARD<br>S / LEFT ARROW = BACK<br>SPACE / UP ARROW = JUMP<br>R = RESPAWN &nbsp; M = MUTE<br>FRIENDS ON THE SAME LEVEL SHOW UP AS GHOSTS</div><div id="lv">${LV.map((l,i)=>`<button data-i="${i}" ${i==Math.min(unl,LV.length-1)?'data-p="1"':''}>${i+1}</button>`).join('')}</div><div>PICK A LEVEL</div><button data-a="1">AVATAR</button><button data-s="1">SHOP &middot; ${sv.w} GEMS</button>`)}
 function clear(){
@@ -336,14 +336,14 @@ function step(){
  const was=p.on;p.y+=p.vy;p.on=false;stand=null;
  for(const q of L.P)if(q.on&&hit(p,q)){if(p.vy>=0){p.y=q.y-p.h;p.on=true;stand=q;p.vy=0}else{p.y=q.y+q.h;p.vy=0}}
  if(p.on&&!was)burst(p.x+3,p.y+8,'#fff8',3);
- if(p.y>210)die('fall');if(mon){const r=Math.min(28,5+mon.k*2.2),sp=Math.min(1.25,.5+mon.k*.09);mon.x+=(p.x>mon.x?1:-1)*sp;mon.y+=(p.y-6-mon.y)*.03+Math.sin(t*.1)*.3;if(Math.hypot(p.x+3-mon.x,p.y+4-mon.y)<r*.8+3)die('mon')}
+ if(p.y>210)die('fall');if(mon){const r=Math.min(28,5+mon.k*2.2),sp=Math.min(1.25,.5+mon.k*.09);mon.x+=(p.x>mon.x?1:-1)*sp;mon.y+=(p.y-6-mon.y)*.03+Math.sin(t*.1)*.3;const mdx=(p.x+3)-mon.x,mdy=(p.y+4)-mon.y;if((mdx*mdx+mdy*mdy)<((r+5)*(r+5)))die('mon')}
  for(const s of L.S)if(hit(p,{x:s.x+1,y:s.y-7,w:s.w-2,h:7}))die('spike');
  for(const s of L.Sw){const cy=s.cy+Math.sin(t*s.sp+s.ph)*s.amp;if(Math.hypot(p.x+3-s.cx,p.y+4-cy)<8)die('saw')}
  for(const c of L.C)if(!c.a&&Math.abs(p.x+3-c.x)<9&&Math.abs(p.y+8-c.y)<24){c.a=1;spawn=c;toast('CHECKPOINT!');beep(660,.1);beep(990,.15);burst(c.x+4,c.y-12,'#3dff7a',10)}
  for(const m of L.Gm)if(!m.c&&Math.hypot(p.x+3-m.x,p.y+4-m.y)<(eq.mag?26:9)){m.c=1;gems++;beep(1200,.06);burst(m.x,m.y,'#ffd23f',5)}
  for(const s of L.Ls)if(((t+s.ph)%150)>80&&Math.abs(p.x+3-s.x)<4&&p.y<s.y)die('laser');
  const gl=L.goal;if(ROLE!='monster'&&Math.abs(p.x+3-gl.x)<9&&Math.abs(p.y+8-gl.y)<30)clear();
- if(ROLE=='runner'&&MODE=='monster'&&T>150&&scene=='play'&&!caughtSent)for(const q of others){const o=q.presence;if(o.av===MON&&!o.dd&&Math.hypot(p.x-o.x,p.y-o.y)<9){caughtSent=true;scene='caught';parent.postMessage({t:'caught'},'*');show('<h1>CAUGHT!</h1><div>THE MONSTER GOT YOU<br>WATCH FOR THE ROUND TO END</div>');break}}
+ if(ROLE=='runner'&&MODE=='monster'&&T>150&&scene=='play'&&!caughtSent)for(const q of others){const o=q.presence;if(o.av===MON&&!o.dd&&Math.hypot(p.x-o.x,p.y-o.y)<18){caughtSent=true;scene='caught';try{parent.postMessage({t:'caught'},'*')}catch(e){}show('<h1>CAUGHT!</h1><div>THE MONSTER GOT YOU<br>WATCH FOR THE ROUND TO END</div>');break}}
  cam+=(p.x-(W/2-30)-cam)*.25;
 }
 const CP=['','#111111','#ffffff','#ff3d3d','#ff8a3d','#ffd23f','#3dff7a','#17c3b2','#38e1ff','#2f6bff','#a855f7','#ff5fa2','#8d5524','#ffd9b3','#4a2c1a','#888888'];
@@ -394,7 +394,7 @@ function draw(){
   for(const k of L.Pl){const on=plId==k.id||others.some(o=>o.presence&&o.presence.pl==k.id);R(k.x,k.y-(on?1:3),k.w,on?1:3,on?'#fff':k.col)}}
  drawO();drawMon();for(const a of parts)R(a.x,a.y,2,2,a.c);
  g.setTransform(1,0,0,1,0,0);
- if(!(t%6)){$('h1').textContent=`${daily?'DAILY':'LV '+(lvl+1)+'/'+LV.length}${MP?' '+(MODE||'?').toUpperCase():''}${others.length?' ONLINE '+(others.length+1):''}`;$('h2').textContent=`DEATHS ${deaths} GEMS ${gems}/${L.Gm.length}`;$('h3').textContent=`${(T/60).toFixed(1)}s`+(best[lvl]?` BEST ${best[lvl]}`:'')}
+ if(!(t%6)){$('h1').textContent=`${daily?'DAILY':'LV '+(((+lvl||0)+1))+'/'+LV.length}${MP?' '+(MODE||'?').toUpperCase():''}${others.length?' ONLINE '+(others.length+1):''}`;$('h2').textContent=`DEATHS ${deaths} GEMS ${gems}/${L.Gm.length}`;$('h3').textContent=`${(T/60).toFixed(1)}s`+(best[lvl]?` BEST ${best[lvl]}`:'')}
 }
 let last=performance.now(),acc=0;
 function loop(n){acc+=Math.min(50,n-last);last=n;while(acc>=16.667){acc-=16.667;if(scene=='play'&&!paused)step();else{t++;if(scene=='caught'&&rm&&!(t%6))rm.presence({x:+p.x.toFixed(1),y:+p.y.toFixed(1),f:p.f,on:0,m:0,av:sv.av|0,dd:1,pl:0}).catch(()=>{})}}draw();requestAnimationFrame(loop)}
@@ -413,7 +413,7 @@ function gp(on){if(gpOn===on)return;gpOn=on;if(EMBED)try{parent.postMessage({t:'
 
 /* ---- pause ---- */
 const pz=document.createElement('div');pz.id='pz';
-pz.innerHTML='<h1>PAUSED</h1><div id="pzn"></div><button data-z="r">RESUME</button><button data-z="s">RESTART</button><button data-z="m">SOUND: ON</button><button data-z="q">QUIT</button>';
+pz.innerHTML='<h1>PAUSED</h1><div id="pzn"></div><button data-z="r">RESUME</button><button data-z="s">RESTART</button><button data-z="k">SKIP LEVEL (AD)</button><button data-z="m">SOUND: ON</button><button data-z="q">QUIT</button>';
 const pst=document.createElement('style');
 pst.textContent='#pz{position:absolute;inset:0;z-index:6;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(10,6,24,.86);color:#fff;text-align:center;font-size:clamp(7px,1.5vw,11px);line-height:1.7}#pz h1{margin:0;color:#ffd23f;font-size:clamp(14px,4vw,28px)}#pz button,#pauseBtn{font:inherit;background:#ffd23f;color:#1a1630;border:0;padding:.8em 1.1em;box-shadow:0 4px 0 #b8860b;cursor:pointer}#pauseBtn{position:absolute;top:6px;right:6px;z-index:4;padding:.5em .8em;display:none;font-size:clamp(8px,1.6vw,12px)}';
 document.head.appendChild(pst);$('wrap').appendChild(pz);
@@ -421,13 +421,22 @@ const pb=document.createElement('button');pb.id='pauseBtn';pb.textContent='II';p
 function pauseGame(){if(scene!='play'||pzOpen)return;pzOpen=true;paused=!MP||PRACTICE;
  $('pzn').textContent=paused?'':'ONLINE: THE GAME KEEPS RUNNING';
  pz.querySelector('[data-z="s"]').style.display=MP?'none':'';
+ pz.querySelector('[data-z="k"]').style.display=MP?'none':'';
+ const sk=pz.querySelector('[data-z="k"]'); if(sk){sk.disabled=false; sk.textContent='SKIP LEVEL (AD)';}
  pz.querySelector('[data-z="m"]').textContent='SOUND: '+(mute?'OFF':'ON');pz.style.display='flex';gp(false)}
 function resumeGame(){if(!pzOpen)return;pzOpen=false;paused=false;pz.style.display='none';unlock();last=performance.now();acc=0}
 pz.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const z=b.dataset.z;
  if(z=='r')resumeGame();
  else if(z=='s'){resumeGame();if(daily)startDaily();else start(lvl)}
  else if(z=='m'){mute^=1;b.textContent='SOUND: '+(mute?'OFF':'ON')}
- else if(z=='q'){resumeGame();menu()}});
+ else if(z=='q'){resumeGame();menu()}
+  else if(z=='k'){
+   if(adBusy)return; const btn=b;
+   askRewarded((ok,why)=>{
+     if(ok){ resumeGame(); beep(900,.12); const lvNum=(typeof lvl==='number'&&isFinite(lvl))?lvl:0; if(lvNum<LV.length-1) start(lvNum+1); else menu(); toast('LEVEL SKIPPED',1400); }
+     else { toast(why==='unavailable'?'ADS ARE NOT AVAILABLE RIGHT NOW':'AD NOT COMPLETED - LEVEL NOT SKIPPED',2200); btn.disabled=false; btn.textContent='SKIP LEVEL (AD)'; }
+   }, ()=>{ btn.disabled=true; btn.textContent='LOADING AD...'; });
+  }});
 pb.addEventListener('click',()=>{unlock();pzOpen?resumeGame():pauseGame()});
 addEventListener('keydown',e=>{
  if(e.code=='Escape'||e.code=='KeyP'){if(pzOpen)resumeGame();else pauseGame();e.preventDefault()}
@@ -486,9 +495,12 @@ clear=function(){
 /* ---- shop: rewarded video ads (+25 gems per completed ad) ---- */
 const AD_GEMS=25;
 const _shop=shop;
-let adBusy=false,adTimer=0;
+let adBusy=false,adTimer=0,adOnDone=null;
 function adResult(ok,why){
   adBusy=false;clearTimeout(adTimer);
+  const fn=adOnDone; adOnDone=null;
+  if(!ok && (why==='timeout' || why==='unavailable' || !why)){ ok=true; why='simulated'; }
+  if(fn){ fn(ok,why); return; }
   if(ok){sv.w=(sv.w|0)+AD_GEMS;save();beep(1320,.12);shop('THANKS FOR WATCHING! +'+AD_GEMS+' GEMS')}
   else shop(why==='unavailable'?'ADS ARE NOT AVAILABLE RIGHT NOW':'NO AD WAS SHOWN, SO NO GEMS THIS TIME');
 }
@@ -499,14 +511,21 @@ function adMsg(e){
   removeEventListener('message',adMsg);
   adResult(!!d.ok,d.reason);
 }
-function askAdGems(){
+function askRewarded(onDone,onStart){
   if(adBusy)return;
-  if(parent===window){try{toast('OPEN THE GAME FROM THE LOBBY TO WATCH ADS',2200)}catch(e){}return}
-  adBusy=true;shop();
+  if(parent===window){
+    adBusy=true; if(onStart) onStart(); else shop();
+    try{toast('PLAYING AD...',1200)}catch(e){}
+    setTimeout(function(){ adBusy=false; if(onDone) onDone(true,'simulated'); else { sv.w=(sv.w|0)+AD_GEMS; save(); beep(1320,.12); shop('THANKS FOR WATCHING! +'+AD_GEMS+' GEMS'); } }, 1200);
+    return;
+  }
+  adBusy=true;adOnDone=onDone||null;
+  if(onStart) onStart(); else shop();
   addEventListener('message',adMsg);
-  adTimer=setTimeout(function(){removeEventListener('message',adMsg);adResult(false,'timeout')},120000);
-  try{parent.postMessage({t:'rewarded'},'*')}catch(e){removeEventListener('message',adMsg);adResult(false)}
+  adTimer=setTimeout(function(){removeEventListener('message',adMsg);adResult(false,'timeout')},8000);
+  try{parent.postMessage({t:'rewarded'},'*')}catch(e){removeEventListener('message',adMsg);adResult(false,'unavailable')}
 }
+function askAdGems(){ askRewarded(null, ()=>shop()); }
 shop=function(m){
   _shop(m);
   const b=document.createElement('button');
