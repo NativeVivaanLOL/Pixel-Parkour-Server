@@ -42,6 +42,7 @@
   `;
   document.head.appendChild(st);
 
+  if (document.getElementById('frCard')) return;
   document.querySelector(".card").insertAdjacentHTML("afterend",
     `<div class="card" id="frCard" style="margin-top:24px">
        <h3>FRIENDS</h3>
