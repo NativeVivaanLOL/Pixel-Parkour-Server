@@ -169,7 +169,7 @@
 
   <iframe id="gameFrame" style="display:none;position:fixed;inset:0;width:100%;height:100%;border:0;z-index:50;background:#17172b"></iframe>
 
-  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" onerror="window.__noSocket=1"></script>
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" crossorigin="anonymous" onerror="window.__noSocket=1"></script>
   <script src="ads.js"></script>
   <script>
     if (typeof io !== "function") {
@@ -538,6 +538,8 @@
   <script src="game.js"></script>
   <script src="chat.js"></script>
     <script src="modes.js"></script>
-      <script src="avatars.js"></script>
+      <script src="shop.js"></script>
+  <script src="social.js"></script>
+  <script src="avatars.js"></script>
 </body>
 </html>
