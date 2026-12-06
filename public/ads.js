@@ -5,7 +5,7 @@
   const forceSim = qs.get('simad') === '1';
   const originStr = String(location.hostname + '|' + (document.referrer || '') + '|' + ((location.ancestorOrigins && location.ancestorOrigins[0]) || ''));
   const isInspector = /inspector\.poki\.dev|staging\.poki\.dev|dev\.poki\.com/i.test(originStr);
-  const isPokiHost = /(^|\.)(poki|\.dev|pokigdn)/i.test(originStr);
+  const isPokiHost = /(^|\.)(poki\.com|poki\.dev|pokigdn\.com)/i.test(originStr);
   const sdk = () => (window.PokiSDK && typeof window.PokiSDK === 'object' ? window.PokiSDK : null);
   function hasRealSdk() { const s = sdk(); return !!(s && typeof s.rewardedBreak === 'function'); }
   function canUseReal() { return !forceSim && isPokiHost && hasRealSdk(); }
