@@ -1,5 +1,6 @@
 // Pixel Parkour - friends (by code), invites, and the tournament scoreboard
 (function () {
+  if (typeof socket === "undefined" || !socket || typeof socket.on !== "function") { console.warn('social.js: socket unavailable (static/offline build)'); return; }
   // Your private id. It never leaves your browser except to the game server, and is never shown to anyone.
   const KEY = "pp-secret";
   let secret = "";
