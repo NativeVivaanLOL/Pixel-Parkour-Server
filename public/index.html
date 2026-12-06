@@ -129,6 +129,8 @@
       #room { font-size: 15px; margin: 16px 0 10px; }
       .row { padding: 7px 10px; font-size: 9px; gap: 8px; margin: 10px auto; }
     }
+      #gameFrame { background: #14101f !important; z-index: 20 !important; }
+    body:has(#gameFrame[style*="block"]), body:has(#gameFrame:not([style*="none"])) .deco, body:has(#gameFrame:not([style*="none"])) .float { display: none !important; }
   </style>
   <script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>
 </head>
