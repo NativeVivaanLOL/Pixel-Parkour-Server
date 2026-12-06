@@ -92,7 +92,7 @@
   }
 
   window.addEventListener('message', (e) => {
-    const f = document.getElementById('kameFrame');
+    const f = document.getElementById('gameFrame');
     if (!f || e.source !== f.contentWindow) return;
     const m = e.data || {};
     if (m.t === 'gp') {
