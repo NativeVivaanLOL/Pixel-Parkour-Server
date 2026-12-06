@@ -12,7 +12,7 @@
     body {
       margin: 0;
       min-height: 100vh;
-      padding: 30px 16px 60px;
+      padding: 0;
       background: #17172b;
       color: #fff;
       text-align: center;
@@ -133,6 +133,7 @@
   <script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>
 </head>
 <body>
+  <div id="ppScrollWrap" style="position:fixed;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding: 0;">
 
   <div id="decoL" class="deco"></div>
   <div id="decoR" class="deco"></div>
@@ -541,5 +542,6 @@
       <script src="shop.js"></script>
   <script src="social.js"></script>
   <script src="avatars.js"></script>
+  </div>
 </body>
 </html>
