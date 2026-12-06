@@ -1,5 +1,6 @@
 // Pixel Parkour - game modes (host picks the mode, the starting level, and for tournaments the number of rounds)
 (function () {
+  if (typeof socket === "undefined" || !socket || typeof socket.on !== "function") { console.warn('modes.js: socket unavailable (static/offline build)'); return; }
   const LEVELS = 48; // 6 worlds x 8 levels
   const WORLDS = ["FIRST STEPS", "WILD WORLDS", "DANGER ZONE", "HARD MODE", "SKY AND SPACE", "NIGHTMARE"];
 
@@ -83,7 +84,8 @@
   });
 
   window.startTeam = function () {
-    socket.emit("startGame", { level: +sel.value || 0, rounds: +document.getElementById("rdSel").value || 5 }, result => {
+    const lv = Number.isFinite(+sel.value) ? +sel.value : 0;
+    socket.emit("startGame", { level: lv, rounds: +document.getElementById("rdSel").value || 5 }, result => {
       if (!result.success) alert(result.error);
     });
   };
