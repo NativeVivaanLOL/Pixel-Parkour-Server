@@ -174,7 +174,7 @@
     const gl = LEVEL.goal;
     if (Math.abs(p.x + 3 - gl.x) < 9 && Math.abs(p.y + 8 - gl.y) < 24) {
       done = true;
-      hud("LEVEL COMPLETE! " + (time / 60).toFixed(1) + "s");
+      hud("LEVEL COMPLETE! " + ((Number.isFinite(time)?time:0) / 60).toFixed(1) + "s");
     }
 
     cam += (p.x - 100 - cam) * 0.1; // camera follows you smoothly
