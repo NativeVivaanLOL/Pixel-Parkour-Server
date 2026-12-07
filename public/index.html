@@ -194,8 +194,7 @@
         return sock;
       };
     }
-    const SERVER_URL = /onrender\.com|localhost|127\.0\.0\.1/i.test(location.hostname) ? undefined : "https://pixel-parkour.onrender.com";
-    const socket = io(SERVER_URL);
+    const socket = io();
 
     // ---------- Pixel pictures (drawn by code, no image files needed) ----------
     // Each letter is one colored square. A dot means "empty".
