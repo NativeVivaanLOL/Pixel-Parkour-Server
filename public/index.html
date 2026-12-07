@@ -545,5 +545,6 @@
   <script src="avatars.js"></script>
   </div>
   <iframe id="gameFrame" style="display:none;position:fixed;inset:0;width:100%;height:100%;border:0;z-index:50;background:#17172b"></iframe>
+  <script>(()=>{const f=document.getElementById("gameFrame");if(!f)return;const sync=()=>{const on=f.style.display!=="none";document.querySelectorAll(".float,.deco").forEach(el=>el.style.visibility=on?"hidden":"visible");};new MutationObserver(sync).observe(f,{attributes:true,attributeFilter:["style"]});sync();})();</script>
 </body>
 </html>
