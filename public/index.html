@@ -194,7 +194,8 @@
         return sock;
       };
     }
-    const socket = io();
+    const SERVER_URL = /onrender\.com|localhost|127\.0\.0\.1/i.test(location.hostname) ? undefined : "https://onrender.com";
+    const socket = io(SERVER_URL);
 
     // ---------- Pixel pictures (drawn by code, no image files needed) ----------
     // Each letter is one colored square. A dot means "empty".
