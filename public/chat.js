@@ -33,7 +33,10 @@
 
   // The chat only appears once you are in a room
   setInterval(() => {
-    box.style.display = roomLabel.textContent.startsWith("Room code") ? "block" : "none";
+    const f = document.getElementById("gameFrame");
+    const inSolo = f && f.style.display !== "none" && !(f.src || "").includes("mp=1");
+    if (inSolo && roomLabel.textContent.startsWith("Room code")) { roomLabel.textContent = ""; log.innerHTML = ""; }
+    box.style.display = (!inSolo && roomLabel.textContent.startsWith("Room code")) ? "block" : "none";
   }, 500);
 
   function addMessage(name, text) {
