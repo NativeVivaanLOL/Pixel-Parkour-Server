@@ -24,10 +24,10 @@ canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
 #toast{position:absolute;top:8%;left:0;right:0;text-align:center;color:#fff;text-shadow:2px 2px 0 #000;font-size:clamp(8px,2vw,14px);pointer-events:none;opacity:0;transition:opacity .2s}
 #pad{display:none;width:96vw;justify-content:space-between;align-items:center}
 #pad div{display:flex;gap:10px}
-#pad button{font:inherit;font-size:14px;background:var(--fg);color:var(--bg);border:0;padding:16px 20px;touch-action:none}
-@media (pointer:coarse){#pad{display:flex}}
+#pad button{font:inherit;font-size:14px;background:var(--fg);color:var(--bg);border:0;padding:16px 20px;touch-action:none;-webkit-user-select:none;user-select:none}
+@media (pointer:coarse),(hover:none) and (max-width:1024px){#pad{display:flex}}
 /* PHONE UI: compact so the game stays the focus */
-@media (pointer:coarse) {
+@media (pointer:coarse),(hover:none) and (max-width:1024px) {
   #hud {
     font-size: clamp(8px, 2vw, 12px);
   }
@@ -67,6 +67,15 @@ canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
     font-size: 15px;
     padding: 13px 17px;
   }
+}
+/* Touch controls: always visible on phones/tablets */
+@media (pointer:coarse),(hover:none) and (max-width:1024px){
+  #pad{position:fixed;left:0;right:0;bottom:0;width:auto;z-index:30;display:flex;justify-content:space-between;align-items:flex-end;padding:10px calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));box-sizing:border-box;pointer-events:none}
+  #pad>div,#pad>button{pointer-events:auto}
+  #pad>div{display:flex;gap:14px}
+  #pad button{font:inherit;font-size:20px;min-width:76px;min-height:64px;padding:16px 22px;background:rgba(20,16,31,.62);color:#fff;border:2px solid rgba(255,255,255,.7);border-radius:14px;opacity:1;box-shadow:0 4px 0 rgba(0,0,0,.35);touch-action:none;-webkit-user-select:none;user-select:none}
+  #pad button:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+  #hud{padding-bottom:84px}
 }
 /* FULLSCREEN LANDSCAPE PHONE */
 @media (pointer:coarse) and (orientation:landscape){
@@ -557,6 +566,9 @@ addEventListener('keydown',e=>{unlock();
  if(scene!='play'&&!MP&&(e.code=='Enter'||e.code=='Space')){const b=ov.querySelector('[data-p]');b&&b.click()}
  if(e.code=='KeyR')die('R');if(e.code=='KeyM')mute^=1;if(MP&&e.code=='Enter'&&scene=='play')parent.postMessage({t:'chat'},'*')});
 addEventListener('keyup',e=>down.delete(e.code));
+const padEl=document.getElementById('pad');
+function showPadIfTouch(){const touch=('ontouchstart' in window)||(navigator.maxTouchPoints>0)||(window.matchMedia&&window.matchMedia('(pointer:coarse)').matches); if(touch&&padEl){padEl.style.display='flex'; padEl.style.position='fixed'; padEl.style.left='0'; padEl.style.right='0'; padEl.style.bottom='0'; padEl.style.zIndex='30';}}
+showPadIfTouch(); addEventListener('resize',showPadIfTouch); addEventListener('orientationchange',()=>setTimeout(showPadIfTouch,60));
 document.querySelectorAll('#pad button').forEach(b=>{const k=b.dataset.k;
  b.addEventListener('pointerdown',e=>{e.preventDefault();unlock();tk[k]=1});
  ['pointerup','pointerleave','pointercancel'].forEach(v=>b.addEventListener(v,()=>tk[k]=0))});
