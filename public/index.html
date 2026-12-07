@@ -130,11 +130,14 @@
       .row { padding: 7px 10px; font-size: 9px; gap: 8px; margin: 10px auto; }
     }
       #gameFrame { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; border: 0 !important; background: #14101f !important; z-index: 9999 !important; }
+      .float { z-index: 0 !important; }
+    .deco { z-index: 1 !important; }
+    main { position: relative !important; z-index: 10 !important; }
   </style>
   <script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>
 </head>
 <body>
-  <div id="ppScrollWrap" style="position:fixed;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding: 0;">
+  <div id="ppScrollWrap" style="position:fixed;inset:0;z-index:10;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:30px 16px 60px;">
 
   <div id="decoL" class="deco"></div>
   <div id="decoR" class="deco"></div>
@@ -544,7 +547,5 @@
   <script src="social.js"></script>
   <script src="avatars.js"></script>
   </div>
-  <iframe id="gameFrame" style="display:none;position:fixed;inset:0;width:100%;height:100%;border:0;z-index:50;background:#17172b"></iframe>
-  <script>(()=>{const f=document.getElementById("gameFrame");if(!f)return;const sync=()=>{const on=f.style.display!=="none";document.querySelectorAll(".float,.deco").forEach(el=>el.style.visibility=on?"hidden":"visible");};new MutationObserver(sync).observe(f,{attributes:true,attributeFilter:["style"]});sync();})();</script>
 </body>
 </html>
