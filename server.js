@@ -769,6 +769,38 @@ io.on("connection", (socket) => {
     sendFriends(p.code);
   });
 
+  socket.on("invite", (d, cb) => {
+    const p = me();
+    if (!p)
+      return cb?.({ ok: false, error: "Not connected yet. Try again." });
+    const t = byCode[normCode(d && d.code)];
+    if (!t) return cb?.({ ok: false, error: "No player has that code." });
+    if (!p.friends.includes(t.code))
+      return cb?.({ ok: false, error: "You can only invite friends." });
+    if (t.invitesOff)
+      return cb?.({ ok: false, error: "They have invites turned off." });
+
+    const code = socket.data.roomCode;
+    const room = code && rooms.get(code);
+    if (!room || room.state !== "lobby")
+      return cb?.({ ok: false, error: "Create or join a room first." });
+
+    const now = Date.now();
+    const key = p.code + ">" + t.code;
+    if (now - (inviteCooldown.get(key) || 0) < 15000)
+      return cb?.({
+        ok: false,
+        error: "Already invited. Give them a moment.",
+      });
+    inviteCooldown.set(key, now);
+
+    const set = online.get(t.code);
+    if (!set || set.size === 0)
+      return cb?.({ ok: false, error: "They are not online." });
+    set.forEach((s) => s.emit("invite", { from: p.name, room: code }));
+    cb?.({ ok: true });
+  });
+
   socket.on("friendRequest", (d, cb) => {
     const p = me();
     if (!p)
@@ -868,6 +900,43 @@ io.on("connection", (socket) => {
 
     p.outgoing = p.outgoing.filter((c) => c !== code);
     t.incoming = t.incoming.filter((c) => c !== p.code);
+    saveData();
+    sendFriends(p.code);
+    sendFriends(t.code);
+    cb?.({ ok: true });
+  });
+
+  // Older cached lobby builds used these event names; keep them working.
+  socket.on("friendRespond", (d, cb) => {
+    d = d || {};
+    const p = me();
+    if (!p) return cb?.({ ok: false });
+    const code = normCode(d.code);
+    const t = byCode[code];
+    if (!t || !p.incoming.includes(code))
+      return cb?.({ ok: false, error: "No pending request." });
+
+    p.incoming = p.incoming.filter((c) => c !== code);
+    t.outgoing = t.outgoing.filter((c) => c !== p.code);
+    if (d.accept) {
+      if (!p.friends.includes(code)) p.friends.push(code);
+      if (!t.friends.includes(p.code)) t.friends.push(p.code);
+    }
+    saveData();
+    sendFriends(p.code);
+    sendFriends(t.code);
+    cb?.({ ok: true });
+  });
+
+  socket.on("friendRemove", (d, cb) => {
+    const p = me();
+    if (!p) return cb?.({ ok: false });
+    const code = normCode(d && d.code);
+    const t = byCode[code];
+    if (!t) return cb?.({ ok: false });
+
+    p.friends = p.friends.filter((c) => c !== code);
+    t.friends = t.friends.filter((c) => c !== p.code);
     saveData();
     sendFriends(p.code);
     sendFriends(t.code);
