@@ -118,7 +118,6 @@
 
   window.addEventListener("message", e => {
     if (e.source === frame.contentWindow && e.data && e.data.t === "caught") socket.emit("caught");
-    if (e.source === frame.contentWindow && e.data && e.data.t === "spectate") socket.emit("setSpectate", true);
   });
 
   // Load the extra lobby features in order: ads hooks, shop/daily, friends/tournaments
