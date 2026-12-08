@@ -367,11 +367,12 @@ io.on("connection", (socket) => {
     if (room.players.size >= 10) {
       return callback?.({ success: false, error: "Room is full" });
     }
-    const wantSpectate = false; // spectating disabled during/around multiplayer rounds
-    if (room.state === "playing" && room.mode !== "practice") {
+    const wantSpectate = !!data.spectate;
+    if (room.state === "playing" && room.mode !== "practice" && !wantSpectate) {
       return callback?.({
         success: false,
-        error: "A round is in progress. Try again soon.",
+        error: "A round is in progress. Use SPECTATE to watch.",
+        canSpectate: true,
       });
     }
     if (socket.data.roomCode && socket.data.roomCode !== code) {
@@ -428,12 +429,35 @@ io.on("connection", (socket) => {
     const room = rooms.get(code);
     const player = room && room.players.get(socket.id);
     if (!player) return;
-    // Spectating during rounds is disabled (would reveal other players' positions).
+    const want = Boolean(on);
     if (room.state !== "lobby") {
+      // Mid-game: allow switching to spectator only (lets player watch others).
+      if (!want || player.spectator) return;
+      player.spectator = true;
+      player.ready = false;
+      if (room.inGame) room.inGame.delete(socket.id);
+      if (room.finished) room.finished.delete(socket.id);
+      if (room.runners) room.runners.delete(socket.id);
+      if (room.order) room.order = room.order.filter((id) => id !== socket.id);
+      io.to(code).emit("lobbyUpdate", lobbyData(room));
+      socket.emit("gameStart", { level: room.level, mode: room.mode, monster: room.monster || null, spectate: true });
+      const active = activePlayers(room);
+      if (room.mode === "monster" && room.monster === socket.id) {
+        endMonster(code, room, "runners", "THE MONSTER LEFT THE GAME");
+      } else if (room.mode === "monster" && room.runners && room.runners.size === 0) {
+        endMonster(code, room, "monster", "THE MONSTER CAUGHT EVERYONE");
+      } else if (room.mode === "tournament" && room.tour && room.roundOpen && active.length > 0 && active.every((p) => room.order.includes(p.id))) {
+        endRound(code, room);
+      } else if (room.mode === "coop") {
+        checkCoop(code, room);
+      } else if ((room.mode === "race" || room.mode === "team") && active.length < 2) {
+        backToLobby(code, room);
+      }
       return;
     }
-    player.spectator = false;
-    player.ready = false;
+    // Lobby: allow toggling spectator off/on before round starts.
+    player.spectator = want;
+    if (want) player.ready = false;
     io.to(code).emit("lobbyUpdate", lobbyData(room));
   });
 
