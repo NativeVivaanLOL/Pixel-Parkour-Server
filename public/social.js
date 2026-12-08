@@ -94,8 +94,8 @@
       s.textContent = r.name + " WANTS TO BE FRIENDS";   // textContent: names can never inject HTML
       d.appendChild(s);
       const w = document.createElement("span");
-      w.appendChild(btn("ACCEPT", "grn", () => socket.emit("friendRespond", { code: r.code, accept: true })));
-      w.appendChild(btn("NO", "red", () => socket.emit("friendRespond", { code: r.code, accept: false })));
+      w.appendChild(btn("ACCEPT", "grn", () => socket.emit("acceptFriend", { code: r.code }, res => say(res && res.ok ? "FRIEND ADDED!" : (res && res.error) || "COULD NOT ACCEPT"))));
+      w.appendChild(btn("NO", "red", () => socket.emit("declineFriend", { code: r.code }, res => say(res && res.ok ? "REQUEST DECLINED" : (res && res.error) || "COULD NOT DECLINE"))));
       d.appendChild(w);
     });
 
@@ -117,15 +117,19 @@
       d.appendChild(s);
       const w = document.createElement("span");
       w.appendChild(btn("INVITE", "", () => invite(f.code), !f.online || !inRoom()));
-      w.appendChild(btn("X", "red", () => { if (confirm("Remove " + f.name + " from your friends?")) socket.emit("friendRemove", { code: f.code }); }));
+      w.appendChild(btn("X", "red", () => { if (confirm("Remove " + f.name + " from your friends?")) socket.emit("removeFriend", { code: f.code }, res => say(res && res.ok ? "FRIEND REMOVED" : (res && res.error) || "COULD NOT REMOVE")); }));
       d.appendChild(w);
     });
-    if (view.outgoing.length) {
-      const p = document.createElement("div");
-      p.style.cssText = "font-size:9px;color:#9a9ab0;margin:8px 0";
-      p.textContent = "WAITING FOR: " + view.outgoing.map(o => o.name).join(", ");
-      list.appendChild(p);
-    }
+    view.outgoing.forEach(o => {
+      const d = row(list);
+      const s = document.createElement("span");
+      s.style.color = "#9a9ab0";
+      s.textContent = "WAITING FOR " + o.name;
+      d.appendChild(s);
+      const w = document.createElement("span");
+      w.appendChild(btn("CANCEL", "red", () => socket.emit("cancelRequest", { code: o.code }, res => say(res && res.ok ? "REQUEST CANCELLED" : (res && res.error) || "COULD NOT CANCEL"))));
+      d.appendChild(w);
+    });
   }
 
   function invite(code) {
