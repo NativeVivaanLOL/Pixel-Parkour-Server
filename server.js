@@ -138,6 +138,13 @@ function lobbyData(room) {
   };
 }
 
+function activePlayers(room) {
+  return Array.from(room.players.values()).filter((p) => !p.spectator);
+}
+function activeIds(room) {
+  return activePlayers(room).map((p) => p.id);
+}
+
 function clearTour(room) {
   if (room.tour) {
     clearTimeout(room.tour.capTimer);
@@ -153,6 +160,7 @@ function backToLobby(code, room) {
   room.inGame = new Set();
   room.players.forEach((p) => {
     p.ready = false;
+    p.spectator = false;
   });
   io.to(code).emit("lobbyUpdate", lobbyData(room));
   room.players.forEach((p, id) => touch(id));
@@ -165,14 +173,14 @@ function startRound(code, room) {
   room.finished = new Set();
   room.order = [];
   room.roundOpen = true;
-  room.inGame = new Set(room.players.keys());
+  const act = activeIds(room);
+  room.inGame = new Set(act);
   clearTimeout(t.capTimer);
   clearTimeout(t.firstTimer);
   t.capTimer = setTimeout(() => endRound(code, room), 240000);
-  io.to(code).emit("gameStart", {
-    level: t.levels[t.round],
-    mode: "tournament",
-    monster: null,
+  room.players.forEach((p, id) => {
+    const s = socketsById.get(id);
+    if (s) s.emit("gameStart", { level: t.levels[t.round], mode: "tournament", monster: null, spectate: !!p.spectator });
   });
   io.to(code).emit("tourney", {
     phase: "round",
@@ -189,7 +197,7 @@ function endRound(code, room) {
   clearTimeout(t.capTimer);
   clearTimeout(t.firstTimer);
 
-  const standings = Array.from(room.players.values())
+  const standings = activePlayers(room)
     .map((p) => ({
       id: p.id,
       name: p.username,
@@ -241,7 +249,9 @@ function endMonster(code, room, winner, text) {
 // Coop: everyone must finish
 function checkCoop(code, room) {
   if (room.state !== "playing" || room.mode !== "coop" || !room.finished) return;
-  if (room.finished.size < room.players.size) return;
+  const active = activePlayers(room);
+  if (active.length === 0) return;
+  if (room.finished.size < active.length) return;
   io.to(code).emit("roundEnd", {
     title: "TEAMWORK WINS!",
     text: "EVERYONE MADE IT TO THE GOAL",
@@ -354,14 +364,16 @@ io.on("connection", (socket) => {
     const code = String(data.code || "").toUpperCase().trim();
     const room = rooms.get(code);
     if (!room) return callback?.({ success: false, error: "Room not found" });
-    if (room.state === "playing" && room.mode !== "practice") {
-      return callback?.({
-        success: false,
-        error: "A round is in progress. Try again soon.",
-      });
-    }
     if (room.players.size >= 10) {
       return callback?.({ success: false, error: "Room is full" });
+    }
+    const wantSpectate = !!data.spectate;
+    if (room.state === "playing" && room.mode !== "practice" && !wantSpectate) {
+      return callback?.({
+        success: false,
+        error: "A round is in progress. Use SPECTATE to watch.",
+        canSpectate: true,
+      });
     }
     if (socket.data.roomCode && socket.data.roomCode !== code) {
       removePlayer(socket);
@@ -371,35 +383,78 @@ io.on("connection", (socket) => {
     if (!socket.connected || rooms.get(code) !== room || room.players.size >= 10)
       return;
 
+    const spectateNow = !!(wantSpectate || (room.state === "playing" && room.mode !== "practice"));
     room.players.set(socket.id, {
       id: socket.id,
       username: safeName,
       ready: false,
+      spectator: spectateNow,
     });
     socket.join(code);
     socket.data.roomCode = code;
     io.to(code).emit("lobbyUpdate", lobbyData(room));
-    callback?.({ success: true, code });
+    callback?.({ success: true, code, spectating: spectateNow });
 
     // Practice rooms can be joined mid-game
-    if (room.state === "playing" && room.mode === "practice") {
+    if (room.state === "playing" && room.mode === "practice" && !spectateNow) {
       room.inGame && room.inGame.add(socket.id);
       socket.emit("gameStart", {
         level: room.level,
         mode: "practice",
         monster: null,
+        spectate: false,
+      });
+    } else if (room.state === "playing" && spectateNow) {
+      socket.emit("gameStart", {
+        level: room.level,
+        mode: room.mode,
+        monster: room.monster || null,
+        spectate: true,
       });
     }
     touch(socket.id);
-    console.log("Player joined:", code);
+    console.log("Player joined:", code, spectateNow ? "(spectator)" : "");
   });
 
   socket.on("setReady", (ready) => {
     const room = rooms.get(socket.data.roomCode);
     const player = room && room.players.get(socket.id);
-    if (!player || room.state !== "lobby") return;
+    if (!player || room.state !== "lobby" || player.spectator) return;
     player.ready = Boolean(ready);
     io.to(socket.data.roomCode).emit("lobbyUpdate", lobbyData(room));
+  });
+
+  socket.on("setSpectate", (on) => {
+    const code = socket.data.roomCode;
+    const room = rooms.get(code);
+    const player = room && room.players.get(socket.id);
+    if (!player) return;
+    const want = Boolean(on);
+    if (room.state !== "lobby") {
+      if (!want || player.spectator) return;
+      player.spectator = true;
+      player.ready = false;
+      if (room.inGame) room.inGame.delete(socket.id);
+      if (room.finished) room.finished.delete(socket.id);
+      if (room.runners) room.runners.delete(socket.id);
+      if (room.order) room.order = room.order.filter((id) => id !== socket.id);
+      io.to(code).emit("lobbyUpdate", lobbyData(room));
+      socket.emit("gameStart", { level: room.level, mode: room.mode, monster: room.monster || null, spectate: true });
+      const active = activePlayers(room);
+      if (room.mode === "monster" && room.monster === socket.id) {
+        endMonster(code, room, "runners", "THE MONSTER LEFT THE GAME");
+      } else if (room.mode === "monster" && room.runners && room.runners.size === 0) {
+        endMonster(code, room, "monster", "THE MONSTER CAUGHT EVERYONE");
+      } else if (room.mode === "tournament" && room.tour && room.roundOpen && active.length > 0 && active.every((p) => room.order.includes(p.id))) {
+        endRound(code, room);
+      } else if (room.mode === "coop") {
+        checkCoop(code, room);
+      }
+      return;
+    }
+    player.spectator = want;
+    if (want) player.ready = false;
+    io.to(code).emit("lobbyUpdate", lobbyData(room));
   });
 
   socket.on("setMode", (mode) => {
@@ -426,17 +481,18 @@ io.on("connection", (socket) => {
 
     const mode = MODES.includes(room.mode) ? room.mode : "team";
 
+    const active = activePlayers(room);
     if (mode !== "practice") {
-      if (room.players.size < 2) {
+      if (active.length < 2) {
         return callback?.({
           success: false,
-          error: "You need at least 2 players",
+          error: "You need at least 2 active players (spectators don't count)",
         });
       }
-      if (!Array.from(room.players.values()).every((p) => p.ready)) {
+      if (!active.every((p) => p.ready)) {
         return callback?.({
           success: false,
-          error: "Everyone must be ready first",
+          error: "Everyone playing must be ready first",
         });
       }
     }
@@ -448,7 +504,7 @@ io.on("connection", (socket) => {
     room.state = "playing";
     room.level = lv;
     room.finished = new Set();
-    room.inGame = new Set(room.players.keys());
+    room.inGame = new Set((mode === "practice" ? Array.from(room.players.keys()) : activeIds(room)));
 
     if (mode === "tournament") {
       const total = Math.max(
@@ -461,9 +517,7 @@ io.on("connection", (socket) => {
         levels: Array.from({ length: total }, (_, k) =>
           Math.min(LAST_LEVEL, lv + k * 3)
         ),
-        scores: new Map(
-          Array.from(room.players.keys()).map((id) => [id, 0])
-        ),
+        scores: new Map(activeIds(room).map((id) => [id, 0])),
         delta: new Map(),
       };
       startRound(code, room);
@@ -474,13 +528,16 @@ io.on("connection", (socket) => {
 
     let monster = null;
     if (mode === "monster") {
-      const ids = Array.from(room.players.keys());
+      const ids = activeIds(room);
       monster = ids[Math.floor(Math.random() * ids.length)];
       room.monster = monster;
       room.runners = new Set(ids.filter((id) => id !== monster));
     }
 
-    io.to(code).emit("gameStart", { level: lv, mode, monster });
+    room.players.forEach((p, id) => {
+      const s = socketsById.get(id);
+      if (s) s.emit("gameStart", { level: lv, mode, monster, spectate: !!p.spectator });
+    });
     room.players.forEach((p, id) => touch(id));
     callback?.({ success: true });
     console.log("Game started in", code, mode, "level", lv + 1);
@@ -498,15 +555,18 @@ io.on("connection", (socket) => {
       return callback?.({ success: false, error: "A round is already running" });
     if (room.mode !== "team")
       return callback?.({ success: false, error: "This mode has no next level" });
-    if (room.players.size < 2)
-      return callback?.({ success: false, error: "You need at least 2 players" });
+    if (activePlayers(room).length < 2)
+      return callback?.({ success: false, error: "You need at least 2 active players" });
 
     const lv = Math.max(0, Math.min(LAST_LEVEL, parseInt(data && data.level, 10) || 0));
     room.state = "playing";
     room.level = lv;
     room.finished = new Set();
-    room.inGame = new Set(room.players.keys());
-    io.to(code).emit("gameStart", { level: lv, mode: "team", monster: null });
+    room.inGame = new Set(activeIds(room));
+    room.players.forEach((p, id) => {
+      const s = socketsById.get(id);
+      if (s) s.emit("gameStart", { level: lv, mode: "team", monster: null, spectate: !!p.spectator });
+    });
     room.players.forEach((p, id) => touch(id));
     callback?.({ success: true });
     console.log("Host picked next team level", lv + 1, "in", code);
@@ -524,8 +584,8 @@ io.on("connection", (socket) => {
       return callback?.({ success: false, error: "Not a tournament" });
     if (room.state !== "playing" || room.roundOpen)
       return callback?.({ success: false, error: "No round waiting" });
-    if (room.players.size < 2)
-      return callback?.({ success: false, error: "You need at least 2 players" });
+    if (activePlayers(room).length < 2)
+      return callback?.({ success: false, error: "You need at least 2 active players" });
 
     clearTimeout(room.tour.nextTimer);
     startRound(code, room);
@@ -642,6 +702,8 @@ io.on("connection", (socket) => {
     const code = socket.data.roomCode;
     const room = rooms.get(code);
     if (!room || room.state !== "playing" || room.mode !== "monster") return;
+    const meP = room.players.get(socket.id);
+    if (!meP || meP.spectator) return;
     if (!room.runners || !room.runners.has(socket.id)) return;
 
     room.runners.delete(socket.id);
