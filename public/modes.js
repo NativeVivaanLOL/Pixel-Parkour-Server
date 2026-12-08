@@ -101,9 +101,9 @@
     const frame = document.getElementById("gameFrame");
     frame.style.display = "block";
     const lv = Number.isFinite(+d.level) ? +d.level : 0;
-    const role = d.spectate ? "spectator" : ((d.monster && d.monster === socket.id) ? "monster" : "runner");
-    frame.src = "parkour.html?mp=1&lv=" + lv + "&mode=" + (d.mode || "team") + "&role=" + role + (d.spectate ? "&spec=1" : "");
-    toGame({ t: "mode", mode: d.mode || "team", role, monster: d.monster || null, spectate: !!d.spectate });
+    const role = (d.monster && d.monster === socket.id) ? "monster" : "runner";
+    frame.src = "parkour.html?mp=1&lv=" + lv + "&mode=" + (d.mode || "team") + "&role=" + role;
+    toGame({ t: "mode", mode: d.mode || "team", role, monster: d.monster || null });
   });
   socket.on("pos", d => {
     if (frame.style.display === "none") return;
