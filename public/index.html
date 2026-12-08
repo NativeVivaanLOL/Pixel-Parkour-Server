@@ -162,11 +162,14 @@
         <h3>JOIN A ROOM</h3>
         <input id="code" placeholder="PK4821" maxlength="6">
         <button class="btn green" onclick="joinRoom()">JOIN ROOM</button>
+        <button class="btn" style="margin-top:10px;background:#7ad7ff;color:#1a1630" onclick="joinSpectate()">SPECTATE</button>
       </div>
     </div>
 
     <h2 id="room"></h2>
     <button class="btn pink" onclick="toggleReady()">READY / NOT READY</button>
+    <br>
+    <button class="btn" id="specBtn" style="max-width:360px;margin-top:10px;background:#7ad7ff;color:#1a1630;display:none" onclick="toggleSpectate()">SPECTATE: OFF</button>
     <br>
     <button class="btn yellow" id="startBtn" style="max-width:360px;margin-top:14px;display:none" onclick="startTeam()">START TEAM ROUND</button>
     <div id="players"></div>
@@ -376,6 +379,7 @@
       });
     }
 
+    let isSpectating = false;
     function joinRoom() {
       socket.emit("joinRoom", {
         username: document.getElementById("name").value,
@@ -383,9 +387,39 @@
       }, result => {
         if (result.success) {
           document.getElementById("room").textContent =
-            "Room code: " + result.code;
-        } else alert(result.error);
+            "Room code: " + result.code + (result.spectating ? " (SPECTATING)" : "");
+        } else {
+          if (result && result.canSpectate) {
+            if (confirm((result.error || "Round in progress.") + "\n\nJoin as spectator to watch?")) joinSpectate();
+          } else alert(result.error);
+        }
       });
+    }
+
+    function joinSpectate() {
+      socket.emit("joinRoom", {
+        username: document.getElementById("name").value,
+        code: document.getElementById("code").value.toUpperCase(),
+        spectate: true
+      }, result => {
+        if (result.success) {
+          document.getElementById("room").textContent =
+            "Room code: " + result.code + " (SPECTATING)";
+          isSpectating = true;
+          const sb = document.getElementById("specBtn"); if (sb) sb.textContent = "SPECTATING: ON";
+        } else alert(result.error || "Could not spectate");
+      });
+    }
+
+    function toggleSpectate() {
+      isSpectating = !isSpectating;
+      socket.emit("setSpectate", isSpectating);
+      const sb = document.getElementById("specBtn");
+      if (sb) sb.textContent = isSpectating ? "SPECTATING: ON" : "SPECTATE: OFF";
+      const room = document.getElementById("room");
+      if (room && room.textContent.startsWith("Room code:")) {
+        room.textContent = room.textContent.replace(/ \(SPECTATING\)$/, "") + (isSpectating ? " (SPECTATING)" : "");
+      }
     }
 
     socket.on("lobbyUpdate", data => updatePlayers(data.players, data.host));
@@ -393,6 +427,17 @@
     function updatePlayers(players, hostId) {
       const box = document.getElementById("players");
       box.innerHTML = "";
+
+      const me = players.find(p => p.id === socket.id);
+      if (me) {
+        isSpectating = !!me.spectator;
+        const sb = document.getElementById("specBtn");
+        if (sb) { sb.style.display = "inline-block"; sb.textContent = isSpectating ? "SPECTATING: ON" : "SPECTATE: OFF"; }
+        const room = document.getElementById("room");
+        if (room && room.textContent.startsWith("Room code:")) {
+          room.textContent = room.textContent.replace(/ \(SPECTATING\)$/, "") + (isSpectating ? " (SPECTATING)" : "");
+        }
+      }
 
       players.forEach(p => {
         const line = document.createElement("div");
@@ -410,16 +455,24 @@
         name.textContent = p.username;
         line.appendChild(name);
 
-        line.appendChild(drawPixels(
-          p.ready ? ICON_CHECK : ICON_WAIT,
-          p.ready ? { g: "#3dff7a" } : { a: "#9a9ab0", s: "#ffd23f" },
-          3
-        ));
+        if (p.spectator) {
+          const status = document.createElement("span");
+          status.className = "wait";
+          status.style.color = "#7ad7ff";
+          status.textContent = "SPECTATING";
+          line.appendChild(status);
+        } else {
+          line.appendChild(drawPixels(
+            p.ready ? ICON_CHECK : ICON_WAIT,
+            p.ready ? { g: "#3dff7a" } : { a: "#9a9ab0", s: "#ffd23f" },
+            3
+          ));
 
-        const status = document.createElement("span");
-        status.className = p.ready ? "ready" : "wait";
-        status.textContent = p.ready ? "READY" : "WAITING";
-        line.appendChild(status);
+          const status = document.createElement("span");
+          status.className = p.ready ? "ready" : "wait";
+          status.textContent = p.ready ? "READY" : "WAITING";
+          line.appendChild(status);
+        }
 
         box.appendChild(line);
       });
