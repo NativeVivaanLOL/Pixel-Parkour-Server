@@ -1,14 +1,15 @@
 <!DOCTYPE html>
 <html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 fill=%27%2317172b%27/%3E%3Crect x=%273%27 y=%274%27 width=%2710%27 height=%278%27 fill=%27%232f6bff%27/%3E%3Crect x=%274%27 y=%275%27 width=%272%27 height=%272%27 fill=%27%23fff%27/%3E%3Crect x=%2710%27 y=%275%27 width=%272%27 height=%272%27 fill=%27%23fff%27/%3E%3Crect x=%275%27 y=%2710%27 width=%272%27 height=%273%27 fill=%27%232b2b55%27/%3E%3Crect x=%279%27 y=%2710%27 width=%272%27 height=%273%27 fill=%27%232b2b55%27/%3E%3C/svg%3E">
-  <title>Pixel Parkour Online</title>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://w3.org viewBox=9
+    <title>Pixel Parkour Online</title>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; }
-
     body {
       margin: 0;
       min-height: 100vh;
@@ -550,5 +551,10 @@
   <script src="social.js"></script>
   <script src="avatars.js"></script>
   </div>
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js');
+  }
+</script>
 </body>
 </html>
