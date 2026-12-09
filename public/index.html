@@ -382,25 +382,8 @@
       }, result => {
         if (result.success) {
           document.getElementById("room").textContent =
-            "Room code: " + result.code + (result.spectating ? " (SPECTATING)" : "");
-        } else {
-          if (result && result.canSpectate) {
-            if (confirm((result.error || "Round in progress.") + "\n\nJoin as spectator to watch?")) joinSpectate();
-          } else alert(result.error);
-        }
-      });
-    }
-
-    function joinSpectate() {
-      socket.emit("joinRoom", {
-        username: document.getElementById("name").value,
-        code: document.getElementById("code").value.toUpperCase(),
-        spectate: true
-      }, result => {
-        if (result.success) {
-          document.getElementById("room").textContent =
-            "Room code: " + result.code + " (SPECTATING)";
-        } else alert(result.error || "Could not spectate");
+            "Room code: " + result.code;
+        } else alert(result.error || "Could not join");
       });
     }
 
@@ -409,14 +392,6 @@
     function updatePlayers(players, hostId) {
       const box = document.getElementById("players");
       box.innerHTML = "";
-
-      const me = players.find(p => p.id === socket.id);
-      if (me) {
-        const room = document.getElementById("room");
-        if (room && room.textContent.startsWith("Room code:")) {
-          room.textContent = room.textContent.replace(/ \(SPECTATING\)$/, "") + (me.spectator ? " (SPECTATING)" : "");
-        }
-      }
 
       players.forEach(p => {
         const line = document.createElement("div");
@@ -571,6 +546,10 @@
       if (m.t === "exit") {
         frame.style.display = "none";
         frame.src = "about:blank";
+      }
+
+      if (m.t === "spectate") {
+        socket.emit("setSpectate", !!m.on);
       }
     });
   </script>
