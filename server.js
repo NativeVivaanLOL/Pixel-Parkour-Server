@@ -144,6 +144,14 @@ function activePlayers(room) {
 function activeIds(room) {
   return activePlayers(room).map((p) => p.id);
 }
+// Level currently being played in a room (tournament rounds use their own list).
+function currentLevel(room) {
+  if (room.mode === "tournament" && room.tour && room.tour.levels) {
+    const i = Math.max(0, Math.min(room.tour.round, room.tour.levels.length - 1));
+    return Number.isFinite(room.tour.levels[i]) ? room.tour.levels[i] : 0;
+  }
+  return Number.isFinite(room.level) ? room.level : 0;
+}
 
 function clearTour(room) {
   if (room.tour) {
@@ -160,6 +168,7 @@ function backToLobby(code, room) {
   room.inGame = new Set();
   room.players.forEach((p) => {
     p.ready = false;
+    p.spectator = false;
   });
   io.to(code).emit("lobbyUpdate", lobbyData(room));
   room.players.forEach((p, id) => touch(id));
@@ -367,13 +376,6 @@ io.on("connection", (socket) => {
       return callback?.({ success: false, error: "Room is full" });
     }
     const wantSpectate = !!data.spectate;
-    if (room.state === "playing" && room.mode !== "practice" && !wantSpectate) {
-      return callback?.({
-        success: false,
-        error: "A round is in progress. Use SPECTATE to watch.",
-        canSpectate: true,
-      });
-    }
     if (socket.data.roomCode && socket.data.roomCode !== code) {
       removePlayer(socket);
     }
@@ -429,9 +431,18 @@ io.on("connection", (socket) => {
     const player = room && room.players.get(socket.id);
     if (!player) return;
     const want = Boolean(on);
-    if (room.state !== "lobby") {
-      // Mid-game: allow switching to spectator only (lets player watch others).
-      if (!want || player.spectator) return;
+
+    // Between rounds / in the lobby: just flip the flag (reflected in the next gameStart).
+    if (room.state !== "playing") {
+      player.spectator = want;
+      if (want) player.ready = false;
+      io.to(code).emit("lobbyUpdate", lobbyData(room));
+      return;
+    }
+    if (!!player.spectator === want) return;
+
+    if (want) {
+      // Leave the round and watch everyone else.
       player.spectator = true;
       player.ready = false;
       if (room.inGame) room.inGame.delete(socket.id);
@@ -439,7 +450,12 @@ io.on("connection", (socket) => {
       if (room.runners) room.runners.delete(socket.id);
       if (room.order) room.order = room.order.filter((id) => id !== socket.id);
       io.to(code).emit("lobbyUpdate", lobbyData(room));
-      socket.emit("gameStart", { level: room.level, mode: room.mode, monster: room.monster || null, spectate: true });
+      socket.emit("gameStart", {
+        level: currentLevel(room),
+        mode: room.mode,
+        monster: room.monster || null,
+        spectate: true,
+      });
       const active = activePlayers(room);
       if (room.mode === "monster" && room.monster === socket.id) {
         endMonster(code, room, "runners", "THE MONSTER LEFT THE GAME");
@@ -449,15 +465,42 @@ io.on("connection", (socket) => {
         endRound(code, room);
       } else if (room.mode === "coop") {
         checkCoop(code, room);
-      } else if ((room.mode === "race" || room.mode === "team") && active.length < 2) {
+      } else if ((room.mode === "race" || room.mode === "team") && active.length === 0) {
+        socket.emit("roundEnd", {
+          title: "ROUND OVER",
+          text: "NOBODY IS PLAYING RIGHT NOW",
+        });
         backToLobby(code, room);
       }
       return;
     }
-    // Lobby: allow toggling spectator off/on before round starts.
-    player.spectator = want;
-    if (want) player.ready = false;
+
+    // Back to playing: rejoin the round that is already running.
+    player.spectator = false;
+    player.ready = false;
+    if (room.inGame) room.inGame.add(socket.id);
+    if (room.mode === "tournament" && room.tour) {
+      if (!room.tour.scores.has(socket.id)) room.tour.scores.set(socket.id, 0);
+      if (room.order) room.order = room.order.filter((id) => id !== socket.id);
+    }
+    if (room.mode === "coop" && room.finished) room.finished.delete(socket.id);
+    if (room.mode === "monster") {
+      if (!room.monster || !room.players.has(room.monster) || room.players.get(room.monster).spectator) {
+        room.monster = socket.id;
+      }
+      if (room.runners) {
+        if (socket.id === room.monster) room.runners.delete(socket.id);
+        else room.runners.add(socket.id);
+      }
+    }
     io.to(code).emit("lobbyUpdate", lobbyData(room));
+    io.to(code).emit("toast", { text: (player.username || "A PLAYER").toUpperCase() + " JOINED THE GAME" });
+    socket.emit("gameStart", {
+      level: currentLevel(room),
+      mode: room.mode,
+      monster: room.monster || null,
+      spectate: false,
+    });
   });
 
   socket.on("setMode", (mode) => {
@@ -641,7 +684,7 @@ io.on("connection", (socket) => {
       io.to(code).emit("toast", {
         text: name.toUpperCase() + " FINISHED #" + place + " (+" + pts + ")",
       });
-      if (room.order.length >= room.players.size) {
+      if (room.order.length >= activePlayers(room).length) {
         endRound(code, room);
       } else if (room.order.length === 1) {
         t.firstTimer = setTimeout(() => endRound(code, room), 40000);
