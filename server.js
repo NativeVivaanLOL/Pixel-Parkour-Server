@@ -160,7 +160,6 @@ function backToLobby(code, room) {
   room.inGame = new Set();
   room.players.forEach((p) => {
     p.ready = false;
-    p.spectator = false;
   });
   io.to(code).emit("lobbyUpdate", lobbyData(room));
   room.players.forEach((p, id) => touch(id));
