@@ -10,10 +10,6 @@
     #modes button { padding: 12px 14px; border: 0; cursor: pointer; font-family: inherit; font-size: 11px;
       color: #1a1630; background: #9a9ab0; box-shadow: 0 4px 0 rgba(0,0,0,.35); }
     #modes button.on { background: #3dff7a; }
-    #specBar { display: none; justify-content: center; margin: 10px 0 4px; }
-    #specBar button { padding: 10px 16px; border: 0; cursor: pointer; font-family: inherit; font-size: 11px;
-      color: #1a1630; background: #7ad7ff; box-shadow: 0 4px 0 rgba(0,0,0,.35); }
-    #specBar button.on { background: #3dff7a; }
     #modeInfo { font-size: 10px; line-height: 1.8; color: #b9b9d6; max-width: 520px; margin: 6px auto 10px; }
     .pick { display: none; margin: 8px auto; font-size: 10px; }
     .pick select { width: auto; margin: 0 0 0 8px; padding: 8px; font-size: 10px; border-width: 3px; font-family: inherit;
@@ -31,7 +27,6 @@
        <button data-mode="tournament">TOURNAMENT</button>
        <button data-mode="practice">PRACTICE</button>
      </div>
-     <div id="specBar"><button id="specModeBtn" type="button">SPECTATE</button></div>
      <p id="modeInfo"></p>
      <div class="pick" id="lvPick">START LEVEL <select id="lvSel"></select></div>
      <div class="pick" id="rdPick">ROUNDS <select id="rdSel"><option>3</option><option selected>5</option><option>7</option></select></div>`);
@@ -57,11 +52,8 @@
   const infoEl = document.getElementById("modeInfo");
   const lvPick = document.getElementById("lvPick");
   const rdPick = document.getElementById("rdPick");
-  const specBar = document.getElementById("specBar");
-  const specModeBtn = document.getElementById("specModeBtn");
   let mode = "team";
   let isHost = false;
-  let isSpectating = false;
 
   function inRoom() {
     const room = document.getElementById("room");
@@ -73,17 +65,9 @@
     lvPick.style.display = isHost ? "block" : "none";
     rdPick.style.display = isHost && mode === "tournament" ? "block" : "none";
     const here = inRoom();
-    specBar.style.display = here ? "flex" : "none";
-    specModeBtn.textContent = isSpectating ? "SPECTATING" : "SPECTATE (WATCH)";
-    specModeBtn.classList.toggle("on", isSpectating);
     box.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
     infoEl.textContent = here ? "MODE - " + INFO[mode] : "";
   }
-
-  specModeBtn.addEventListener("click", () => {
-    if (!inRoom()) return;
-    socket.emit("setSpectate", !isSpectating);
-  });
 
   box.addEventListener("click", e => {
     const b = e.target.closest("button");
@@ -97,7 +81,6 @@
     const me = players.find(p => p.id === socket.id);
     if (me) {
       isReady = !!me.ready;   // keep the READY button in sync with the server
-      isSpectating = !!me.spectator;
     }
     refresh();
   };
